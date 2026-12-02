@@ -1732,6 +1732,7 @@ function aptd_keu_ranap_dpjp_rules()
         'S0010' => 0.19, // Mata default; phaco ODC tanpa anestesi 24% perlu kondisi terpisah.
         'S0011' => 0.19, // Anak
         'S0013' => 0.19, // Penyakit Dalam
+        'S0015' => 0.16, // Jantung
         'S0018' => 0.16, // Paru
     ];
 }

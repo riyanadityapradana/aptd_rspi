@@ -518,6 +518,7 @@ ob_start(); ?>
     <div class="analytics-card"><div class="analytics-k">Total Klaim</div><div class="analytics-v">Rp <?php echo aptd_currency($summary['total_klaim']); ?></div><div class="analytics-s">Akumulasi klaim digunakan</div></div>
     <div class="analytics-card"><div class="analytics-k">Total Jasa Dokter</div><div class="analytics-v">Rp <?php echo aptd_currency($summary['total_jasa_dokter']); ?></div><div class="analytics-s">Akumulasi seluruh jasa dokter</div></div>
     <div class="analytics-card"><div class="analytics-k">Total Obat</div><div class="analytics-v">Rp <?php echo aptd_currency($summary['total_obat']); ?></div><div class="analytics-s">Akumulasi biaya dasar obat</div></div>
+    <div class="analytics-card"><div class="analytics-k">Total Margin</div><div class="analytics-v">Rp <?php echo aptd_currency($summary['total_margin']); ?></div><div class="analytics-s">Akumulasi margin sesuai periode dan poliklinik</div></div>
 </section>
 <?php $cards = ob_get_clean();
 
@@ -541,7 +542,7 @@ ob_start(); ?>
     <?php endif; ?>
 
     <style>
-        .keu-ralan-cards{width:100%;min-width:0;grid-template-columns:repeat(4,minmax(0,1fr))}
+        .keu-ralan-cards{width:100%;min-width:0;grid-template-columns:repeat(5,minmax(0,1fr))}
         .keu-ralan-cards .analytics-card{min-width:0;overflow:hidden}
         .keu-ralan-cards .analytics-v,.keu-ralan-cards .analytics-s{overflow-wrap:anywhere}
         .keu-ralan-table-panel{width:100%;min-width:0;max-width:100%;overflow:hidden;margin-bottom:52px}

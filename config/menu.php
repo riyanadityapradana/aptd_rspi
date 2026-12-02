@@ -86,6 +86,7 @@ $menuDataNonKlinis = [
         ['page' => 'diare_data', 'label' => 'Data Pasien Diagnosa Diare'],
         ['page' => 'top_10_dokter_pasien', 'label' => 'Top 10 Dokter Paling Banyak Pasien'],
         ['page' => 'pasien_rujukan_masuk_keluar', 'label' => 'Pasien Rujukan Masuk / Keluar'],
+        ['page' => 'data_rujukan_keluar', 'label' => 'Data Rujukan Keluar'],
         ['page' => 'kunjungan_wilayah_visual', 'label' => 'Kunjungan Berdasarkan Kecamatan/Kabupaten'],
         ['page' => 'kunjungan_kecamatan_mingguan_ralan', 'label' => 'Kunjungan Ralan Per Minggu Berdasarkan Kecamatan'],
         ['page' => 'kunjungan_kecamatan_mingguan_ranap', 'label' => 'Kunjungan Ranap Per Minggu Berdasarkan Kecamatan'],

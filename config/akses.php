@@ -91,6 +91,7 @@ function aptd_get_routes()
         'rekap_tindakan_lab' => 'page/t_non_klinis/laboratorium/rekap_tindakan_lab.php',
         'rekap_tindakan_radiologi' => 'page/t_non_klinis/radiologi/rekap_tindakan_radiologi.php',
         'pasien_rujukan_masuk_keluar' => 'page/t_non_klinis/umum/pasien_rujukan_masuk_keluar.php',
+        'data_rujukan_keluar' => 'page/t_non_klinis/umum/data_rujukan_keluar.php',
         'kunjungan_wilayah_visual' => 'page/t_non_klinis/wilayah/kunjungan_wilayah_visual.php',
         'laporan_keuangan_ranap' => 'page/t_non_klinis/keuangan/laporan_keuangan_ranap.php',
         'laporan_keuangan_ralan' => 'page/t_non_klinis/keuangan/laporan_keuangan_ralan.php',
@@ -116,6 +117,7 @@ function aptd_get_access_map()
             '10_penyakit_ranap', '10_penyakit_bedah_ranap', '10_penyakit_non_bedah_ranap',
             'data_pasien_kode_penyakit_bedah_ralan', 'data_pasien_kode_penyakit_non_bedah_ralan', 'data_pasien_kode_penyakit_bedah_ranap', 'data_pasien_kode_penyakit_non_bedah_ranap', 'kode_penyakit_ab_ranap', 'export_kode_penyakit_ab_ranap', 'export_kode_penyakit',
             'rekap_pasien_prmrj', 'rekap_pasien_prmrj_detail', 'export_rekap_pasien_prmrj_pdf',
+            'data_rujukan_keluar',
             'top_10_dokter_pasien', 'indikator_rawat_inap', 'bor_rawat_inap', 'los_klinis_rawat_inap', 'toi_rawat_inap', 'bto_rawat_inap', 'readme_indikator_rawat_inap', 'rekap_tindakan_operasi', 'rekap_tindakan_lab', 'rekap_tindakan_radiologi', 'pasien_rujukan_masuk_keluar', 'kunjungan_wilayah_visual', 'laporan_keuangan_ranap', 'export_laporan_keuangan_ranap', 'laporan_keuangan_ralan', 'export_laporan_keuangan_ralan',
         ],
         'kepegawaian' => [

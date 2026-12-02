@@ -873,7 +873,8 @@ function aptd_keu_ralan_fetch_summary(mysqli $mysqli, $startDate, $endDate, $kdP
         SELECT COUNT(*) AS jumlah_kunjungan,
                COALESCE(SUM(report.cached_claim_used), 0) AS total_klaim,
                COALESCE(SUM(report.total_jasa_dokter), 0) AS total_jasa_dokter,
-               COALESCE(SUM(report.total_obat), 0) AS total_obat
+               COALESCE(SUM(report.total_obat), 0) AS total_obat,
+               COALESCE(SUM(report.margin), 0) AS total_margin
         FROM (
             SELECT rp.no_rawat,
                    COALESCE(MAX(eklaim.tariff), 0) AS claim_actual,
@@ -902,7 +903,8 @@ function aptd_keu_ralan_fetch_summary(mysqli $mysqli, $startDate, $endDate, $kdP
                        + COALESCE(MAX(cache.calc_jd_rontgen), 0)
                        + COALESCE(MAX(cache.calc_jd_lab), 0)
                        + COALESCE(MAX(cache.calc_jd_pa), 0) AS total_jasa_dokter,
-                   COALESCE(MAX(cache.calc_biaya_obat), 0) AS total_obat
+                   COALESCE(MAX(cache.calc_biaya_obat), 0) AS total_obat,
+                   COALESCE(MAX(cache.calc_margin), 0) AS margin
             FROM reg_periksa rp
             LEFT JOIN ($eklaimSql) eklaim ON eklaim.no_rawat = rp.no_rawat
             LEFT JOIN bridging_sep bs ON bs.no_rawat = rp.no_rawat
@@ -929,6 +931,7 @@ function aptd_keu_ralan_fetch_summary(mysqli $mysqli, $startDate, $endDate, $kdP
         'total_klaim' => (float) $summary['total_klaim'],
         'total_jasa_dokter' => (float) $summary['total_jasa_dokter'],
         'total_obat' => (float) $summary['total_obat'],
+        'total_margin' => (float) $summary['total_margin'],
     ];
 }
 
@@ -1359,6 +1362,12 @@ function aptd_keu_ralan_calculate_doctor_fee($claimUsed, array $facts)
         return $result;
     }
 
+    if (!empty($facts['has_echo'])) {
+        $result['jd_prosedur'] = 150000;
+        $result['jd_rule'] = 'Poliklinik dengan Tindakan Echo (tarif tetap)';
+        return $result;
+    }
+
     if (!empty($facts['has_injection'])) {
         $result['jd_prosedur'] = 150000;
         $result['jd_rule'] = 'Poliklinik dengan Tindakan Injeksi (tarif tetap)';
@@ -1435,6 +1444,7 @@ function aptd_keu_ralan_apply_doctor_fees(mysqli $mysqli, array &$rows)
             'has_general_poli_exam' => 0,
             'has_nebulizer' => 0,
             'has_other_treatment' => 0,
+            'has_echo' => 0,
             'has_injection' => 0,
             'poli_doctor_fee' => 0,
             'general_poli_doctor_fee' => 0,
@@ -1521,6 +1531,10 @@ function aptd_keu_ralan_apply_doctor_fees(mysqli $mysqli, array &$rows)
                        THEN 1 ELSE 0
                    END) AS has_other_treatment,
                    MAX(CASE
+                       WHEN LOWER(jp.nm_perawatan) LIKE '%echo%'
+                       THEN 1 ELSE 0
+                   END) AS has_echo,
+                   MAX(CASE
                        WHEN LOWER(jp.nm_perawatan) LIKE '%inj.%'
                        THEN 1 ELSE 0
                    END) AS has_injection,
@@ -1589,6 +1603,7 @@ function aptd_keu_ralan_apply_doctor_fees(mysqli $mysqli, array &$rows)
             $factsByNoRawat[$noRawat]['has_general_poli_exam'] = (int) $treatment['has_general_poli_exam'];
             $factsByNoRawat[$noRawat]['has_nebulizer'] = (int) $treatment['has_nebulizer'];
             $factsByNoRawat[$noRawat]['has_other_treatment'] = (int) $treatment['has_other_treatment'];
+            $factsByNoRawat[$noRawat]['has_echo'] = (int) $treatment['has_echo'];
             $factsByNoRawat[$noRawat]['has_injection'] = (int) $treatment['has_injection'];
             $factsByNoRawat[$noRawat]['poli_doctor_fee'] = (float) $treatment['poli_doctor_fee'];
             $factsByNoRawat[$noRawat]['general_poli_doctor_fee'] = (float) $treatment['general_poli_doctor_fee'];
@@ -2124,6 +2139,7 @@ function aptd_keu_ralan_summary(array $rows)
     $totalKlaim = 0;
     $totalJasaDokter = 0;
     $totalObat = 0;
+    $totalMargin = 0;
     foreach ($rows as $row) {
         $poli[$row['kd_poli']] = true;
         $totalTagihan += (float) $row['total_tagihan'];
@@ -2142,6 +2158,7 @@ function aptd_keu_ralan_summary(array $rows)
             $totalJasaDokter += isset($row[$doctorFeeField]) ? (float) $row[$doctorFeeField] : 0;
         }
         $totalObat += isset($row['biaya_obat']) ? (float) $row['biaya_obat'] : 0;
+        $totalMargin += isset($row['margin']) ? (float) $row['margin'] : 0;
         if (trim((string) $row['no_sep']) !== '') {
             $sudahSep++;
         }
@@ -2157,6 +2174,7 @@ function aptd_keu_ralan_summary(array $rows)
         'total_klaim' => $totalKlaim,
         'total_jasa_dokter' => $totalJasaDokter,
         'total_obat' => $totalObat,
+        'total_margin' => $totalMargin,
     ];
 }
 
