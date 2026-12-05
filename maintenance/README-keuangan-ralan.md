@@ -14,6 +14,14 @@ Definisi bersama ada di
 Definisi kolom, nominal default, dan primary key mengikuti struktur sebelumnya.
 Kolom tambahan yang sudah ada tidak dihapus atau diubah.
 
+AR-196 menambahkan `calc_biaya_echo DECIMAL(16,2) DEFAULT NULL` sesudah
+`calc_biaya_spirometri` dan sebelum `calc_total`. `--check` memeriksa tipe,
+nullable, default, serta posisi kolom tersebut. Kolom yang hilang masuk rencana
+`ADD COLUMN ... AFTER`; definisi/posisi kolom yang sudah ada tetapi berbeda
+menjadi blocker untuk peninjauan manual. Validasi aplikasi tetap tidak
+menjalankan DDL. Setelah migrasi, NULL historis dibaca sebagai nol; gunakan
+Hitung Ulang untuk memperbarui episode yang dipilih.
+
 ## Penggunaan CLI
 
 Jalankan dari direktori aplikasi. Skrip menolak akses melalui browser.

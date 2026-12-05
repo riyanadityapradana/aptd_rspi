@@ -89,7 +89,7 @@ $headers = [
     'AKSI',
     'Dokter UGD', 'JD DPJP', 'Ket. JD DPJP', 'JD Operator', 'JD Anestesi', 'Ket. JD Anestesi', 'JD Anak', 'Ket. JD Anak', 'JD Visite', 'JD Visite Umum', 'JD Visite Spesialis', 'JD Visite Pengganti', 'Ket. JD Visite', 'JD Telp', 'JD Telpon Pengganti', 'Ket. JD Telp', 'JD USG',
     'JD Rontgen', 'JD Lab', 'JD PA', 'HD', 'JK', 'BHP', 'OBAT', 'Total Harga Dasar', '15% Dasar', 'LAB PK', 'LAB PA', 'Rad USG', 'Rontgen', 'Fisio', 'EKG',
-    'Darah', 'Jumlah Makan', 'Harga Makan', 'Kali Makan', 'Phototherapy', 'Oksigen', 'Spirometri', 'TOTAL', 'MARGIN', 'DARAH', 'ALBUMIN', 'TINDAKAN'
+    'Darah', 'Jumlah Makan', 'Harga Makan', 'Kali Makan', 'Phototherapy', 'Oksigen', 'Spirometri', 'Echo', 'TOTAL', 'MARGIN', 'DARAH', 'ALBUMIN', 'TINDAKAN'
 ];
 foreach ($headers as $header) {
     echo aptd_keu_ranap_export_header_cell($header);
@@ -118,7 +118,7 @@ foreach ($rows as $row) {
     ];
 
     if (empty($row['has_hitung'])) {
-        $values = array_merge($baseValues, array_fill(0, 44, ['value' => '', 'type' => 'text']));
+        $values = array_merge($baseValues, array_fill(0, 45, ['value' => '', 'type' => 'text']));
     } else {
         $values = array_merge($baseValues, [
         ['value' => $row['dokter_ugd'], 'type' => 'number'],
@@ -160,6 +160,7 @@ foreach ($rows as $row) {
         ['value' => $row['phototherapy'], 'type' => 'number'],
         ['value' => $row['oksigen'], 'type' => 'number'],
         ['value' => $row['spirometri'], 'type' => 'number'],
+        ['value' => isset($row['echo']) ? (float) $row['echo'] : 0, 'type' => 'number'],
         ['value' => $row['total_biaya_laporan'], 'type' => 'number'],
         ['value' => $row['margin'], 'type' => 'number'],
         ['value' => $row['ket_darah'], 'type' => 'integer'],

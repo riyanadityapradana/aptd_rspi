@@ -35,6 +35,7 @@ function aptd_keu_ralan_cache_fields()
         'biaya_fototheraphy' => ['column' => 'calc_biaya_fototheraphy', 'definition' => $decimal, 'kind' => 'decimal', 'default' => 0],
         'biaya_oksigen' => ['column' => 'calc_biaya_oksigen', 'definition' => $decimal, 'kind' => 'decimal', 'default' => 0],
         'biaya_spirometri' => ['column' => 'calc_biaya_spirometri', 'definition' => $decimal, 'kind' => 'decimal', 'default' => 0],
+        'biaya_echo' => ['column' => 'calc_biaya_echo', 'definition' => 'DECIMAL(16,2) DEFAULT NULL', 'kind' => 'decimal', 'default' => 0],
         'total' => ['column' => 'calc_total', 'definition' => $decimal, 'kind' => 'decimal', 'default' => 0],
         'margin' => ['column' => 'calc_margin', 'definition' => $decimal, 'kind' => 'decimal', 'default' => 0],
         'keterangan_darah' => ['column' => 'calc_keterangan_darah', 'definition' => $integer, 'kind' => 'integer', 'default' => 0],
@@ -131,19 +132,35 @@ function aptd_keu_ralan_inspect_table_schema(mysqli $mysqli, $table)
     }
 
     $columns = [];
+    $metadata = [];
     $primaryKey = [];
     while ($column = $result->fetch_assoc()) {
         $columns[$column['Field']] = true;
+        $metadata[$column['Field']] = $column;
         if (isset($column['Key']) && $column['Key'] === 'PRI') {
             $primaryKey[] = $column['Field'];
         }
     }
     $result->free();
 
+    $incompatible = [];
+    if ($table === 'lap_keuangan_bpjs_ralan' && isset($metadata['calc_biaya_echo'])) {
+        $echo = $metadata['calc_biaya_echo'];
+        $ordered = array_keys($columns);
+        $position = array_search('calc_biaya_echo', $ordered, true);
+        if (strtolower($echo['Type'] ?? '') !== 'decimal(16,2)'
+            || ($echo['Null'] ?? '') !== 'YES'
+            || !array_key_exists('Default', $echo) || $echo['Default'] !== null
+            || ($ordered[$position - 1] ?? '') !== 'calc_biaya_spirometri'
+            || ($ordered[$position + 1] ?? '') !== 'calc_total') {
+            $incompatible[] = 'calc_biaya_echo';
+        }
+    }
     return [
         'exists' => true,
         'missing_columns' => array_values(array_diff(array_keys($definition['columns']), array_keys($columns))),
         'primary_key' => $primaryKey,
+        'incompatible_columns' => $incompatible,
     ];
 }
 
@@ -164,6 +181,7 @@ function aptd_keu_ralan_assert_table_schema(mysqli $mysqli, $table)
     if (
         !$inspection['exists']
         || !empty($inspection['missing_columns'])
+        || !empty($inspection['incompatible_columns'])
         || $inspection['primary_key'] !== $definition['primary_key']
     ) {
         error_log('Struktur keuangan Ralan belum siap: ' . $table . '; ' . json_encode($inspection));
@@ -218,9 +236,14 @@ function aptd_keu_ralan_schema_plan(mysqli $mysqli)
             $blockers[] = 'Primary key tabel ' . $table . ' tidak sesuai; perlu peninjauan manual.';
             continue;
         }
+        if (!empty($inspection['incompatible_columns'])) {
+            $blockers[] = 'Definisi atau posisi calc_biaya_echo pada ' . $table . ' tidak sesuai; perlu peninjauan manual.';
+            continue;
+        }
         $addColumns = [];
         foreach ($inspection['missing_columns'] as $column) {
-            $addColumns[] = 'ADD COLUMN `' . $column . '` ' . $definition['columns'][$column];
+            $position = $column === 'calc_biaya_echo' ? ' AFTER `calc_biaya_spirometri`' : '';
+            $addColumns[] = 'ADD COLUMN `' . $column . '` ' . $definition['columns'][$column] . $position;
         }
         if (!empty($addColumns)) {
             $statements[] = 'ALTER TABLE `' . $table . '` ' . implode(', ', $addColumns);

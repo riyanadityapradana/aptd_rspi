@@ -1238,6 +1238,7 @@ function aptd_keu_ralan_calculate_doctor_fee($claimUsed, array $facts)
         'biaya_fototheraphy' => 0,
         'biaya_oksigen' => round(max(0, (float) (isset($facts['oxygen_cost']) ? $facts['oxygen_cost'] : 0)), 2),
         'biaya_spirometri' => round(max(0, (float) (isset($facts['spirometry_cost']) ? $facts['spirometry_cost'] : 0)), 2),
+        'biaya_echo' => round((float) ($facts['echo_cost'] ?? 0), 2),
         'total' => 0,
         'margin' => 0,
         'keterangan_darah' => max(0, (int) (isset($facts['blood_count']) ? $facts['blood_count'] : 0)),
@@ -1414,13 +1415,32 @@ function aptd_keu_ralan_expense_total(array $calculation)
         'biaya_fototheraphy',
         'biaya_oksigen',
         'biaya_spirometri',
+        'biaya_echo',
     ];
 
     $total = 0;
     foreach ($expenseFields as $field) {
-        $total += max(0, (float) (isset($calculation[$field]) ? $calculation[$field] : 0));
+        $amount = (float) (isset($calculation[$field]) ? $calculation[$field] : 0);
+        // Echo mengikuti penjumlahan BHP transaksi, termasuk koreksi bertanda negatif.
+        $total += $field === 'biaya_echo' ? $amount : max(0, $amount);
     }
     return round($total, 2);
+}
+
+// BHP transaksi, tanpa fallback tarif master. UNION ALL mempertahankan transaksi berulang.
+function aptd_keu_ralan_echo_cost_sql($inList)
+{
+    return "SELECT echo_transactions.no_rawat, SUM(COALESCE(echo_transactions.bhp, 0)) AS echo_cost
+        FROM (
+            SELECT no_rawat, kd_jenis_prw, bhp FROM rawat_jl_dr WHERE no_rawat IN ($inList)
+            UNION ALL
+            SELECT no_rawat, kd_jenis_prw, bhp FROM rawat_jl_drpr WHERE no_rawat IN ($inList)
+            UNION ALL
+            SELECT no_rawat, kd_jenis_prw, bhp FROM rawat_jl_pr WHERE no_rawat IN ($inList)
+        ) echo_transactions
+        INNER JOIN jns_perawatan jp ON jp.kd_jenis_prw = echo_transactions.kd_jenis_prw
+        WHERE LOWER(jp.nm_perawatan) LIKE '%echo%'
+        GROUP BY echo_transactions.no_rawat";
 }
 
 function aptd_keu_ralan_apply_doctor_fees(mysqli $mysqli, array &$rows)
@@ -1452,6 +1472,7 @@ function aptd_keu_ralan_apply_doctor_fees(mysqli $mysqli, array &$rows)
             'blood_cost' => 0,
             'blood_count' => 0,
             'spirometry_cost' => 0,
+            'echo_cost' => 0,
             'oxygen_cost' => 0,
             'nutrition_count' => 0,
             'nutrition_material_cost' => 0,
@@ -1614,6 +1635,17 @@ function aptd_keu_ralan_apply_doctor_fees(mysqli $mysqli, array &$rows)
             $factsByNoRawat[$noRawat]['nutrition_count'] = (int) $treatment['nutrition_count'];
             $factsByNoRawat[$noRawat]['nutrition_material_cost'] = (float) $treatment['nutrition_material_cost'];
         }
+
+        $echoResult = $mysqli->query(aptd_keu_ralan_echo_cost_sql($inList));
+        if (!$echoResult) {
+            throw new RuntimeException('Data BHP Echo tidak dapat dimuat.');
+        }
+        while ($echoRow = $echoResult->fetch_assoc()) {
+            if (isset($factsByNoRawat[$echoRow['no_rawat']])) {
+                $factsByNoRawat[$echoRow['no_rawat']]['echo_cost'] = (float) $echoRow['echo_cost'];
+            }
+        }
+        $echoResult->free();
 
         $oxygenSql = "
             SELECT tb.no_rawat,
@@ -2291,7 +2323,7 @@ function aptd_keu_ralan_build_xlsx(array $rows, $startDate, $endDate, $poliLabel
         'LAB PK', 'LAB PA', 'Rad USG', 'Rontgen',
         'JK', 'BHP', 'Obat', 'EKG', 'Darah',
         'Jumlah', 'Harga', 'Kali',
-        'Fototheraphy', 'Oksigen', 'Spirometri', 'TOTAL', 'MARGIN',
+        'Fototheraphy', 'Oksigen', 'Spirometri', 'Echo', 'TOTAL', 'MARGIN',
         'Darah', 'Albumin', 'Tindakan',
         'Sumber', 'Aksi'
     ];
@@ -2299,7 +2331,7 @@ function aptd_keu_ralan_build_xlsx(array $rows, $startDate, $endDate, $poliLabel
         ['start' => 15, 'end' => 23, 'label' => 'Jasa Dokter'],
         ['start' => 24, 'end' => 27, 'label' => 'BHP Penunjang'],
         ['start' => 33, 'end' => 35, 'label' => 'Makan'],
-        ['start' => 41, 'end' => 43, 'label' => 'Keterangan'],
+        ['start' => 42, 'end' => 44, 'label' => 'Keterangan'],
     ];
 
     $sheetRows = [];
@@ -2317,7 +2349,7 @@ function aptd_keu_ralan_build_xlsx(array $rows, $startDate, $endDate, $poliLabel
 
     $topHeaderCells = '';
     $childHeaderCells = '';
-    $mergeRanges = ['A1:AT1', 'A2:AT2'];
+    $mergeRanges = ['A1:AU1', 'A2:AU2'];
     foreach ($headers as $index => $header) {
         $columnName = aptd_keu_ralan_excel_column($index);
         if (!isset($groupByColumn[$index])) {
@@ -2339,9 +2371,11 @@ function aptd_keu_ralan_build_xlsx(array $rows, $startDate, $endDate, $poliLabel
 
     $excelRow = 6;
     $expenseGrandTotal = 0;
+    $echoGrandTotal = 0;
     $marginGrandTotal = 0;
     foreach ($rows as $row) {
         $expenseGrandTotal += (float) $row['total'];
+        $echoGrandTotal += (float) ($row['biaya_echo'] ?? 0);
         $marginGrandTotal += (float) $row['margin'];
         $values = [
             ['value' => $row['tgl_registrasi'], 'type' => 'text', 'style' => 0],
@@ -2383,6 +2417,7 @@ function aptd_keu_ralan_build_xlsx(array $rows, $startDate, $endDate, $poliLabel
             ['value' => $row['biaya_fototheraphy'], 'type' => 'number', 'style' => 2],
             ['value' => $row['biaya_oksigen'], 'type' => 'number', 'style' => 2],
             ['value' => $row['biaya_spirometri'], 'type' => 'number', 'style' => 2],
+            ['value' => $row['biaya_echo'] ?? 0, 'type' => 'number', 'style' => 2],
             ['value' => $row['total'], 'type' => 'number', 'style' => 2],
             ['value' => $row['margin'], 'type' => 'number', 'style' => (float) $row['margin'] < 0 ? 4 : 2],
             ['value' => $row['keterangan_darah'], 'type' => 'number', 'style' => 0],
@@ -2416,9 +2451,10 @@ function aptd_keu_ralan_build_xlsx(array $rows, $startDate, $endDate, $poliLabel
     if (!empty($rows)) {
         $footerRow = $excelRow;
         $footerCells = aptd_keu_ralan_xlsx_cell('AM' . $footerRow, 'TOTAL LAPORAN', 'text', 3)
-            . aptd_keu_ralan_xlsx_cell('AN' . $footerRow, round($expenseGrandTotal, 2), 'number', 2)
+            . aptd_keu_ralan_xlsx_cell('AN' . $footerRow, round($echoGrandTotal, 2), 'number', 2)
+            . aptd_keu_ralan_xlsx_cell('AO' . $footerRow, round($expenseGrandTotal, 2), 'number', 2)
             . aptd_keu_ralan_xlsx_cell(
-                'AO' . $footerRow,
+                'AP' . $footerRow,
                 round($marginGrandTotal, 2),
                 'number',
                 $marginGrandTotal < 0 ? 4 : 2
@@ -2428,15 +2464,15 @@ function aptd_keu_ralan_build_xlsx(array $rows, $startDate, $endDate, $poliLabel
     }
     $sheetXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-        . '<dimension ref="A1:AT' . $lastSheetRow . '"/>'
+        . '<dimension ref="A1:AU' . $lastSheetRow . '"/>'
         . '<sheetViews><sheetView workbookViewId="0"><pane ySplit="5" topLeftCell="A6" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
         . '<cols><col min="1" max="1" width="18" customWidth="1"/><col min="2" max="3" width="22" customWidth="1"/>'
         . '<col min="4" max="5" width="30" customWidth="1"/><col min="6" max="6" width="24" customWidth="1"/>'
         . '<col min="7" max="7" width="28" customWidth="1"/><col min="8" max="8" width="22" customWidth="1"/>'
         . '<col min="9" max="11" width="18" customWidth="1"/><col min="12" max="15" width="20" customWidth="1"/>'
         . '<col min="16" max="24" width="22" customWidth="1"/><col min="25" max="28" width="18" customWidth="1"/>'
-        . '<col min="29" max="33" width="20" customWidth="1"/><col min="34" max="43" width="18" customWidth="1"/>'
-        . '<col min="44" max="44" width="30" customWidth="1"/><col min="45" max="46" width="18" customWidth="1"/></cols>'
+        . '<col min="29" max="33" width="20" customWidth="1"/><col min="34" max="44" width="18" customWidth="1"/>'
+        . '<col min="45" max="45" width="30" customWidth="1"/><col min="46" max="47" width="18" customWidth="1"/></cols>'
         . '<sheetData>' . implode('', $sheetRows) . '</sheetData>'
         . '<mergeCells count="' . count($mergeRanges) . '"><mergeCell ref="'
         . implode('"/><mergeCell ref="', $mergeRanges)

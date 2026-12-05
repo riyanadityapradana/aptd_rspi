@@ -1,5 +1,6 @@
 <?php
 require_once dirname(__DIR__) . '/report_helper.php';
+require_once __DIR__ . '/laporan_keuangan_ranap_echo_helper.php';
 
 function aptd_keu_ranap_date_filter($defaultEndToday = true)
 {
@@ -514,6 +515,7 @@ function aptd_keu_ranap_fetch_rows(mysqli $mysqli, $startDate, $endDate, $onlyNo
             COALESCE(bhp_penunjang.phototherapy, 0) AS phototherapy,
             COALESCE(oksigen.oksigen, 0) AS oksigen,
             COALESCE(bhp_penunjang.spirometri, 0) AS spirometri,
+            COALESCE(echo.echo, 0) AS echo,
             COALESCE(albumin.jumlah_albumin, 0) AS jumlah_albumin,
             COALESCE(manual.jum_jdoperator, 0) AS jd_operator,
             COALESCE(ok.jd_anestesi, 0) AS jd_anestesi,
@@ -668,27 +670,8 @@ function aptd_keu_ranap_fetch_rows(mysqli $mysqli, $startDate, $endDate, $onlyNo
             LEFT JOIN databarang db ON db.kode_brng = dpo.kode_brng
             GROUP BY dpo.no_rawat
         ) obat ON obat.no_rawat = rp.no_rawat
-        LEFT JOIN (
-            SELECT bhp_total.no_rawat, SUM(bhp_total.nilai_bhp) AS bhp
-            FROM (
-                SELECT rid.no_rawat,
-                       SUM(CASE WHEN IFNULL(rid.bhp, 0) > 0 THEN rid.bhp ELSE IFNULL(jpi.bhp, 0) END) AS nilai_bhp
-                FROM rawat_inap_dr rid
-                INNER JOIN ($filterSql) f ON f.no_rawat = rid.no_rawat
-                INNER JOIN jns_perawatan_inap jpi ON jpi.kd_jenis_prw = rid.kd_jenis_prw
-                WHERE jpi.nm_perawatan LIKE '%BHP%'
-                GROUP BY rid.no_rawat
-                UNION ALL
-                SELECT rip.no_rawat,
-                       SUM(CASE WHEN IFNULL(rip.bhp, 0) > 0 THEN rip.bhp ELSE IFNULL(jpi.bhp, 0) END) AS nilai_bhp
-                FROM rawat_inap_pr rip
-                INNER JOIN ($filterSql) f ON f.no_rawat = rip.no_rawat
-                INNER JOIN jns_perawatan_inap jpi ON jpi.kd_jenis_prw = rip.kd_jenis_prw
-                WHERE jpi.nm_perawatan LIKE '%BHP%'
-                GROUP BY rip.no_rawat
-            ) bhp_total
-            GROUP BY bhp_total.no_rawat
-        ) bhp ON bhp.no_rawat = rp.no_rawat
+        LEFT JOIN (" . aptd_keu_ranap_bhp_sql($filterSql) . ") bhp ON bhp.no_rawat = rp.no_rawat
+        LEFT JOIN (" . aptd_keu_ranap_echo_sql($filterSql) . ") echo ON echo.no_rawat = rp.no_rawat
         LEFT JOIN (
             SELECT fisio_raw.no_rawat,
                    GROUP_CONCAT(
@@ -912,7 +895,7 @@ function aptd_keu_ranap_fetch_rows(mysqli $mysqli, $startDate, $endDate, $onlyNo
                  lab.jd_lab, lab.jd_pa, hd.hd_count, bhp.bhp, obat.total_harga_dasar_obat, obat.markup_obat_bhp, obat.obat, lab.lab_pk, lab.lab_pa,
                  usg.rad_usg, rad.rontgen, fisio.fisio_items, ekg.ekg, ekg.count_ekg, darah.darah, darah.jumlah_darah,
                  makan.makan_jumlah, makan.makan_harga, makan.makan_kali, bhp_penunjang.phototherapy, oksigen.oksigen,
-                 bhp_penunjang.spirometri, albumin.jumlah_albumin,
+                 bhp_penunjang.spirometri, echo.echo, albumin.jumlah_albumin,
                  ok.jd_anestesi, ok.jd_anak, ok.jd_dokter_umum, ok.has_operasi, ok.has_partus,
                  ok.has_phaco, ok.has_phaco_anestesi, ok.has_phaco_tanpa_anestesi, ok.operator1_codes, ok.operator1_names,
                  ok.has_jd_anak_sc, ok.has_jd_anak_partus, ok.jd_anak_package_names, ok.tindakan_operasi
@@ -1031,6 +1014,7 @@ function aptd_keu_ranap_cache_columns()
         'calc_phototherapy' => $decimal,
         'calc_oksigen' => $decimal,
         'calc_spirometri' => $decimal,
+        'calc_echo' => 'DECIMAL(16,2) NULL DEFAULT NULL',
         'calc_total_biaya_laporan' => $decimal,
         'calc_margin' => $decimal,
         'calc_ket_darah' => $varchar,
@@ -1082,6 +1066,7 @@ function aptd_keu_ranap_cache_map()
         'phototherapy' => 'calc_phototherapy',
         'oksigen' => 'calc_oksigen',
         'spirometri' => 'calc_spirometri',
+        'echo' => 'calc_echo',
         'total_biaya_laporan' => 'calc_total_biaya_laporan',
         'margin' => 'calc_margin',
         'ket_darah' => 'calc_ket_darah',
@@ -1115,6 +1100,8 @@ function aptd_keu_ranap_ensure_cache_schema(mysqli $mysqli)
     }
 
     foreach (aptd_keu_ranap_cache_columns() as $column => $definition) {
+        // AR-195 is applied explicitly through maintenance, never on page load.
+        if ($column === 'calc_echo') { continue; }
         if (!isset($existing[$column])) {
             $mysqli->query("ALTER TABLE lap_keuangan_bpjs ADD COLUMN $column $definition");
         }
@@ -1125,6 +1112,21 @@ function aptd_keu_ranap_ensure_cache_schema(mysqli $mysqli)
     }
 }
 
+function aptd_keu_ranap_cache_select_sql(mysqli $mysqli)
+{
+    $selectCache = '';
+    $echoSchema = aptd_keu_ranap_echo_schema($mysqli);
+    foreach (aptd_keu_ranap_cache_map() as $key => $column) {
+        if ($key === 'echo') {
+            $selectCache .= $echoSchema['compatible']
+                ? ", COALESCE(manual.calc_echo, 0) AS echo\n" : ", 0 AS echo\n";
+            continue;
+        }
+        $selectCache .= ", manual.$column AS $key\n";
+    }
+    return $selectCache;
+}
+
 function aptd_keu_ranap_fetch_report_rows(mysqli $mysqli, $startDate, $endDate, $filterBy = 'masuk', $refreshActualClaims = true)
 {
     aptd_keu_ranap_ensure_cache_schema($mysqli);
@@ -1133,11 +1135,7 @@ function aptd_keu_ranap_fetch_report_rows(mysqli $mysqli, $startDate, $endDate, 
     $claimSourceSql = aptd_keu_ranap_claim_source_sql();
     $dateWhereSql = aptd_keu_ranap_date_where_sql($filterBy);
     $orderSql = aptd_keu_ranap_normalize_filter_by($filterBy) === 'keluar' ? 'tanggal_keluar ASC, rp.no_rawat ASC' : 'tanggal_masuk ASC, rp.no_rawat ASC';
-
-    $selectCache = '';
-    foreach (aptd_keu_ranap_cache_map() as $key => $column) {
-        $selectCache .= ", manual.$column AS $key\n";
-    }
+    $selectCache = aptd_keu_ranap_cache_select_sql($mysqli);
 
     $sql = "
         SELECT
@@ -1597,6 +1595,10 @@ function aptd_keu_ranap_calculate_and_store(mysqli $mysqli, $noRawat, $startDate
         return ['success' => false, 'message' => 'Data pasien tidak ditemukan pada periode yang dipilih.'];
     }
 
+    $echoSchema = aptd_keu_ranap_echo_schema($mysqli);
+    if (!$echoSchema['compatible'] && (float) (isset($rows[0]['echo']) ? $rows[0]['echo'] : 0) != 0) {
+        return ['success' => false, 'message' => aptd_keu_ranap_echo_schema_message()];
+    }
     $row = aptd_keu_ranap_promote_actual_claim_for_calculation($mysqli, $rows[0]);
     $claim = isset($row['claim']) ? (float) $row['claim'] : 0;
     if ($claim <= 0) {
@@ -1620,6 +1622,13 @@ function aptd_keu_ranap_calculate_and_store(mysqli $mysqli, $noRawat, $startDate
 function aptd_keu_ranap_store_calculation(mysqli $mysqli, array $row)
 {
     $map = aptd_keu_ranap_cache_map();
+    $echoSchema = aptd_keu_ranap_echo_schema($mysqli);
+    if (!$echoSchema['compatible']) {
+        if ((float) (isset($row['echo']) ? $row['echo'] : 0) != 0) {
+            throw new RuntimeException(aptd_keu_ranap_echo_schema_message());
+        }
+        unset($map['echo']);
+    }
     $noRawat = isset($row['no_rawat']) ? trim((string) $row['no_rawat']) : '';
 
     $check = $mysqli->prepare('SELECT COUNT(*) AS total FROM lap_keuangan_bpjs WHERE no_rawat = ?');
@@ -2223,6 +2232,7 @@ function aptd_keu_ranap_sum_report_cost(array $row)
         'phototherapy',
         'oksigen',
         'spirometri',
+        'echo',
     ];
 
     $totalSupportCost = 0;

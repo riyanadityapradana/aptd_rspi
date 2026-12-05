@@ -111,6 +111,7 @@ function aptd_keu_ralan_datatable_response(mysqli $mysqli)
         $data = [];
         $pageTotal = 0;
         $pageMargin = 0;
+        $pageEcho = 0;
         foreach ($rows as $row) {
             $historyTitle = $row['claim_history_no_rawat'] !== ''
                 ? 'Riwayat: ' . $row['claim_history_no_rawat']
@@ -163,6 +164,7 @@ function aptd_keu_ralan_datatable_response(mysqli $mysqli)
             $biayaFototheraphy = aptd_keu_ralan_datatable_money($row['biaya_fototheraphy']);
             $biayaOksigen = aptd_keu_ralan_datatable_money($row['biaya_oksigen']);
             $biayaSpirometri = aptd_keu_ralan_datatable_money($row['biaya_spirometri']);
+            $biayaEcho = aptd_keu_ralan_datatable_money($row['biaya_echo'] ?? 0);
             $klaimApotekOnline = aptd_keu_ralan_datatable_money($row['klaim_apotek_online']);
             $total = aptd_keu_ralan_datatable_money($row['total']);
             $margin = aptd_keu_ralan_datatable_money($row['margin']);
@@ -174,6 +176,7 @@ function aptd_keu_ralan_datatable_response(mysqli $mysqli)
             $marginClass = (float) $row['margin'] < 0 ? ' keu-negative' : '';
             $pageTotal += (float) $row['total'];
             $pageMargin += (float) $row['margin'];
+            $pageEcho += (float) ($row['biaya_echo'] ?? 0);
 
             $data[] = [
                 aptd_keu_ralan_datatable_html(date('d-m-Y', strtotime($row['tgl_registrasi']))),
@@ -238,6 +241,7 @@ function aptd_keu_ralan_datatable_response(mysqli $mysqli)
                     . $biayaOksigen . '</span>',
                 '<span title="' . aptd_keu_ralan_datatable_html($row['biaya_spirometri_rule']) . '">'
                     . $biayaSpirometri . '</span>',
+                '<span title="BHP transaksi tindakan Echo">' . $biayaEcho . '</span>',
                 '<strong title="' . aptd_keu_ralan_datatable_html($row['total_rule']) . '">'
                     . $total . '</strong>',
                 '<strong class="' . trim($marginClass) . '" title="'
@@ -266,6 +270,7 @@ function aptd_keu_ralan_datatable_response(mysqli $mysqli)
             'data' => $data,
             'pageTotal' => round($pageTotal, 2),
             'pageMargin' => round($pageMargin, 2),
+            'pageEcho' => round($pageEcho, 2),
         ]);
     } catch (Throwable $exception) {
         error_log($exception->getMessage());
@@ -575,7 +580,7 @@ ob_start(); ?>
         .keu-ralan-pagination-actions{display:flex;justify-content:flex-end;min-width:0;margin-left:auto}
         .keu-ralan-pagination-actions .dataTables_paginate{float:none!important;margin:0!important;padding-top:0!important;white-space:nowrap}
         .keu-ralan-pagination-actions .pagination{margin:0!important;justify-content:flex-end;flex-wrap:wrap}
-        .keu-ralan-table{width:6102px!important;min-width:6102px;table-layout:fixed;border-collapse:separate!important;border-spacing:0}
+        .keu-ralan-table{width:6222px!important;min-width:6222px;table-layout:fixed;border-collapse:separate!important;border-spacing:0}
         .keu-ralan-table th,.keu-ralan-table td{box-sizing:border-box;vertical-align:middle!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
         .keu-ralan-table thead th{background:#343a40!important;color:#fff!important}
         .keu-ralan-table thead tr:first-child>th.keu-jd-group,.keu-ralan-table thead tr:first-child>th.keu-bhp-group,.keu-ralan-table thead tr:first-child>th.keu-makan-group,.keu-ralan-table thead tr:first-child>th.keu-keterangan-group{height:38px;border-bottom:2px solid #8ba4c7!important;letter-spacing:.2px}
@@ -708,6 +713,7 @@ ob_start(); ?>
                 <col style="width:130px">
                 <col style="width:120px">
                 <col style="width:120px">
+                <col style="width:120px">
                 <col style="width:130px">
                 <col style="width:130px">
                 <col style="width:90px">
@@ -744,6 +750,7 @@ ob_start(); ?>
                     <th rowspan="2">Fototheraphy</th>
                     <th rowspan="2">Oksigen</th>
                     <th rowspan="2">Spirometri</th>
+                    <th rowspan="2">Echo</th>
                     <th rowspan="2">TOTAL</th>
                     <th rowspan="2">MARGIN</th>
                     <th colspan="3" class="keu-keterangan-group">Keterangan</th>
@@ -780,9 +787,10 @@ ob_start(); ?>
                             <td></td>
                         <?php endfor; ?>
                         <td class="text-right">Total Halaman</td>
+                        <td class="text-right" id="keuRalanFooterEcho">Rp 0</td>
                         <td class="text-right" id="keuRalanFooterTotal">Rp 0</td>
                         <td class="text-right" id="keuRalanFooterMargin">Rp 0</td>
-                        <?php for ($footerColumn = 41; $footerColumn < 46; $footerColumn++): ?>
+                        <?php for ($footerColumn = 42; $footerColumn < 47; $footerColumn++): ?>
                             <td></td>
                         <?php endfor; ?>
                     </tr>
@@ -801,7 +809,7 @@ ob_start(); ?>
             if (!window.jQuery || !$.fn.DataTable || !$('#table4').length) { return; }
             var targetPage = <?php echo (int) $reportPage; ?>;
             var pageLength = 10;
-            var pageTotals = { total: 0, margin: 0 };
+            var pageTotals = { echo: 0, total: 0, margin: 0 };
             var formatRupiah = function(value) {
                 value = Number(value) || 0;
                 var sign = value < 0 ? '-' : '';
@@ -876,29 +884,31 @@ ob_start(); ?>
                     },
                     dataSrc: function(json) {
                         pageTotals.total = Number(json.pageTotal) || 0;
+                        pageTotals.echo = Number(json.pageEcho) || 0;
                         pageTotals.margin = Number(json.pageMargin) || 0;
                         return json.data || [];
                     }
                 },
                 footerCallback: function() {
+                    $('#keuRalanFooterEcho').html('<strong>' + formatRupiah(pageTotals.echo) + '</strong>');
                     $('#keuRalanFooterTotal').html('<strong>' + formatRupiah(pageTotals.total) + '</strong>');
                     $('#keuRalanFooterMargin')
                         .toggleClass('keu-negative', pageTotals.margin < 0)
                         .html('<strong>' + formatRupiah(pageTotals.margin) + '</strong>');
                 },
                 columnDefs: [
-                    { targets: [8, 9, 41, 42, 44, 45], className: 'text-center' },
+                    { targets: [8, 9, 42, 43, 45, 46], className: 'text-center' },
                     { targets: [11, 12, 13, 14], className: 'text-right col-claim' },
                     { targets: [15, 16, 17, 18, 19, 20, 21, 22, 23], className: 'text-right keu-jd-cell' },
                     { targets: [24, 25, 26, 27], className: 'text-right keu-bhp-cell' },
                     { targets: [28, 29, 30, 31, 32], className: 'text-right col-claim' },
                     { targets: [33, 34, 35], className: 'text-right keu-makan-cell' },
-                    { targets: [36, 37, 38, 39, 40], className: 'text-right col-claim' },
-                    { targets: [41, 42], className: 'text-center keu-keterangan-cell' },
-                    { targets: 43, className: 'keu-keterangan-cell' },
-                    { targets: 44, className: 'text-center col-claim-source' },
-                    { targets: 45, className: 'text-center keu-action-cell' },
-                    { targets: [11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45], orderable: false }
+                    { targets: [36, 37, 38, 39, 40, 41], className: 'text-right col-claim' },
+                    { targets: [42, 43], className: 'text-center keu-keterangan-cell' },
+                    { targets: 44, className: 'keu-keterangan-cell' },
+                    { targets: 45, className: 'text-center col-claim-source' },
+                    { targets: 46, className: 'text-center keu-action-cell' },
+                    { targets: [11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46], orderable: false }
                 ]
             });
             placeTableControls();

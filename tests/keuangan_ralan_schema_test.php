@@ -81,6 +81,8 @@ foreach (aptd_keu_ralan_schema_definitions() as $table => $definition) {
         $tables[$table][] = [
             'Field' => $column,
             'Key' => in_array($column, $definition['primary_key'], true) ? 'PRI' : '',
+            'Type' => $column === 'calc_biaya_echo' ? 'decimal(16,2)' : '',
+            'Null' => 'YES', 'Default' => null,
         ];
     }
 }

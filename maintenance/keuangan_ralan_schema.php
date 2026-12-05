@@ -25,6 +25,7 @@ if ($mode === 'help') {
     echo "Pemeliharaan skema laporan keuangan Ralan\n",
         "  --plan   : cetak definisi CREATE TABLE tanpa koneksi database (default).\n",
         "  --check  : koneksi database untuk pemeriksaan baca saja; cetak rencana SQL.\n",
+        "             Termasuk tipe, nullable, default, dan posisi calc_biaya_echo (AR-196).\n",
         "  --apply --confirm-server=HOST --confirm-database=DB\n",
         "           : jalankan DDL setelah target cocok dengan konfigurasi aplikasi.\n",
         "Mode --apply hanya boleh dijalankan setelah persetujuan khusus pengelola database.\n";
@@ -72,7 +73,7 @@ try {
     }
 
     if (!empty($plan['blockers'])) {
-        throw new RuntimeException('DDL dibatalkan: primary key memerlukan peninjauan manual.');
+        throw new RuntimeException('DDL dibatalkan: struktur tabel memerlukan peninjauan manual.');
     }
     foreach ($plan['statements'] as $sql) {
         if (!$mysqli->query($sql)) {

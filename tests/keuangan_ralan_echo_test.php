@@ -64,10 +64,10 @@ class EchoFixtureConnection extends mysqli {
         if(strpos($query,'SHOW COLUMNS FROM `lap_keuangan_bpjs_ralan`')===0) {
             if($this->native) { return $this->native->query($query); }
             $definition=aptd_keu_ralan_schema_definition('lap_keuangan_bpjs_ralan');$rows=[];
-            foreach($definition['columns']as$column=>$sql) { $rows[]=['Field'=>$column,'Key'=>$column==='no_rawat'?'PRI':'']; }
+            foreach($definition['columns']as$column=>$sql) { $rows[]=['Field'=>$column,'Key'=>$column==='no_rawat'?'PRI':'','Type'=>$column==='calc_biaya_echo'?'decimal(16,2)':'','Null'=>'YES','Default'=>null]; }
             return new EchoFixtureResult($rows);
         }
-        if(preg_match('/^\s*SELECT treatments\.no_rawat/',$query)) {
+        if(preg_match('/^\s*SELECT (treatments|echo_transactions)\.no_rawat/',$query)) {
             if(!$this->native) { throw new LogicException('SQL fixtures require --fixtures'); }
             return $this->native->query($query);
         }
@@ -90,17 +90,17 @@ try {
     if(in_array('--fixtures',$argv,true)) {
         require __DIR__.'/../config/koneksi.php';$native=$mysqli;
         $definitions=[
-            'rawat_jl_dr'=>'no_rawat VARCHAR(20), kd_jenis_prw VARCHAR(20)',
-            'rawat_jl_pr'=>'no_rawat VARCHAR(20), kd_jenis_prw VARCHAR(20)',
-            'rawat_jl_drpr'=>'no_rawat VARCHAR(20), kd_jenis_prw VARCHAR(20)',
+            'rawat_jl_dr'=>'no_rawat VARCHAR(20), kd_jenis_prw VARCHAR(20), bhp DECIMAL(16,2) DEFAULT 0',
+            'rawat_jl_pr'=>'no_rawat VARCHAR(20), kd_jenis_prw VARCHAR(20), bhp DECIMAL(16,2) DEFAULT 0',
+            'rawat_jl_drpr'=>'no_rawat VARCHAR(20), kd_jenis_prw VARCHAR(20), bhp DECIMAL(16,2) DEFAULT 0',
             'jns_perawatan'=>'kd_jenis_prw VARCHAR(20) PRIMARY KEY,nm_perawatan VARCHAR(100),tarif_tindakandr DECIMAL(16,2) DEFAULT 0,bhp DECIMAL(16,2) DEFAULT 0,total_byrdrpr DECIMAL(16,2) DEFAULT 0,material DECIMAL(16,2) DEFAULT 0',
         ];
         foreach($definitions as$table=>$columns) { $native->query("CREATE TEMPORARY TABLE `$table` ($columns) ENGINE=InnoDB");$created[]=$table; }
         $native->query(str_replace('CREATE TABLE IF NOT EXISTS','CREATE TEMPORARY TABLE',aptd_keu_ralan_schema_create_sql('lap_keuangan_bpjs_ralan')));$created[]='lap_keuangan_bpjs_ralan';
         $native->query("INSERT INTO jns_perawatan(kd_jenis_prw,nm_perawatan,tarif_tindakandr) VALUES ('E1','Echo',0),('E2','ECHO',0),('E3','Echocardiography',0),('ADM','Administrasi Echo',0),('EXAM','Pemeriksaan Poliklinik',50000),('OTHER','Tindakan Lain',0),('PHYS','FISIOTERAPHY',0),('HD','Hemodialisa',0),('INJ','Inj. Obat',0)");
-        $native->query("INSERT INTO rawat_jl_dr VALUES ('ECHO-DR','E1'),('ADMIN','ADM'),('MULTI','E1'),('MULTI','E1'),('REGULAR','EXAM'),('REGULAR','OTHER'),('PHYS','E1'),('PHYS','PHYS'),('HD','E1'),('HD','HD'),('GENERAL','E1'),('ADMIN-EXAM','ADM'),('ADMIN-EXAM','EXAM'),('ECHO-INJ','E1'),('ECHO-INJ','INJ')");
-        $native->query("INSERT INTO rawat_jl_pr VALUES ('ECHO-PR','E2'),('MULTI','E2')");
-        $native->query("INSERT INTO rawat_jl_drpr VALUES ('ECHO-DRPR','E3'),('MULTI','E3')");
+        $native->query("INSERT INTO rawat_jl_dr (no_rawat,kd_jenis_prw) VALUES ('ECHO-DR','E1'),('ADMIN','ADM'),('MULTI','E1'),('MULTI','E1'),('REGULAR','EXAM'),('REGULAR','OTHER'),('PHYS','E1'),('PHYS','PHYS'),('HD','E1'),('HD','HD'),('GENERAL','E1'),('ADMIN-EXAM','ADM'),('ADMIN-EXAM','EXAM'),('ECHO-INJ','E1'),('ECHO-INJ','INJ')");
+        $native->query("INSERT INTO rawat_jl_pr (no_rawat,kd_jenis_prw) VALUES ('ECHO-PR','E2'),('MULTI','E2')");
+        $native->query("INSERT INTO rawat_jl_drpr (no_rawat,kd_jenis_prw) VALUES ('ECHO-DRPR','E3'),('MULTI','E3')");
         $rows=[];foreach(['ECHO-DR','ECHO-PR','ECHO-DRPR','MULTI','ADMIN','ADMIN-EXAM','REGULAR','PHYS','HD','GENERAL','ECHO-INJ','EMPTY']as$id) { $rows[]=array_merge(echo_row($id),$id==='GENERAL'?['nm_poli'=>'Poli Umum']:[]); }
         $db=new EchoFixtureConnection($native);aptd_keu_ralan_apply_doctor_fees($db,$rows);$byId=array_column($rows,null,'no_rawat');
         foreach(['ECHO-DR','ECHO-PR','ECHO-DRPR','MULTI','ECHO-INJ']as$id) {
@@ -147,7 +147,7 @@ try {
     try {
         file_put_contents($path,$xlsx);$zip=new ZipArchive();echo_check($zip->open($path)===true,'XLSX valid');$xml=$zip->getFromName('xl/worksheets/sheet1.xml');$zip->close();
         $doc=new DOMDocument();echo_check($doc->loadXML($xml),'XML worksheet valid');$xpath=new DOMXPath($doc);$xpath->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
-        foreach(['Q6'=>150000,'AN6'=>310000,'AO6'=>690000]as$cell=>$expected) { echo_money($xpath->evaluate('string(//s:c[@r="'.$cell.'"]/s:v)'),$expected,'Nilai Excel '.$cell); }
+        foreach(['Q6'=>150000,'AN6'=>0,'AO6'=>310000,'AP6'=>690000]as$cell=>$expected) { echo_money($xpath->evaluate('string(//s:c[@r="'.$cell.'"]/s:v)'),$expected,'Nilai Excel '.$cell); }
     }finally{unlink($path);}
 }finally {
     if($native){foreach(array_reverse($created)as$table){$native->query("DROP TEMPORARY TABLE `$table`");}}

@@ -107,9 +107,10 @@ foreach (['jd_dpjp', 'ket_dpjp', 'jd_visit_pengganti', 'jd_telpon_pengganti', 't
 // connecting mysqli or executing SQL. Any unexpected statement is rejected.
 class DpjpFixtureResult extends mysqli_result
 {
-    private $exists;
-    public function __construct($exists) { $this->exists = $exists; }
-    public function fetch_assoc(): array|null|false { return ['total' => $this->exists ? 1 : 0]; }
+    private $rows;
+    public function __construct($input) { $this->rows = is_array($input) ? $input : [['total' => $input ? 1 : 0]]; }
+    public function fetch_assoc(): array|null|false { return array_shift($this->rows); }
+    public function free(): void {}
 }
 class DpjpFixtureStatement extends mysqli_stmt
 {
@@ -131,6 +132,15 @@ class DpjpFixtureConnection extends mysqli
     public $exists;
     public $writes = [];
     public function __construct($exists) { $this->exists = $exists; }
+    public function query(string $query, int $result_mode = MYSQLI_STORE_RESULT): mysqli_result|bool
+    {
+        if ($query !== 'SHOW COLUMNS FROM lap_keuangan_bpjs') { throw new LogicException('Metadata di luar fixture.'); }
+        $rows = [];
+        foreach (aptd_keu_ranap_cache_columns() as $field => $definition) {
+            $rows[] = ['Field' => $field, 'Type' => $field === 'calc_echo' ? 'decimal(16,2)' : 'text', 'Null' => 'YES', 'Default' => null];
+        }
+        return new DpjpFixtureResult($rows);
+    }
     public function prepare(string $query): mysqli_stmt|false
     {
         if (!preg_match('/^(SELECT COUNT\(\*\) AS total FROM|UPDATE|INSERT INTO) lap_keuangan_bpjs\b/', $query)) {

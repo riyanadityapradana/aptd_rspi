@@ -180,7 +180,7 @@ ob_start(); ?>
         .keu-ranap-scroll::-webkit-scrollbar{height:14px}
         .keu-ranap-scroll::-webkit-scrollbar-thumb{background:#8b97aa;border-radius:999px;border:2px solid #eef2f7}
         .keu-ranap-scroll .dataTables_wrapper{width:max-content;min-width:100%;max-width:none}
-        .keu-ranap-scroll .dataTables_wrapper>.row{width:100%;min-width:8050px;max-width:none;margin-left:0;margin-right:0;position:relative;z-index:12;background:#fff;padding:6px 0;display:flex;align-items:center;flex-wrap:nowrap}
+        .keu-ranap-scroll .dataTables_wrapper>.row{width:100%;min-width:8154px;max-width:none;margin-left:0;margin-right:0;position:relative;z-index:12;background:#fff;padding:6px 0;display:flex;align-items:center;flex-wrap:nowrap}
         .keu-ranap-scroll .dataTables_wrapper>.row>[class^="col-"],.keu-ranap-scroll .dataTables_wrapper>.row>[class*=" col-"]{padding-left:0;padding-right:0;max-width:none}
         .keu-ranap-scroll .dataTables_wrapper>.row>[class^="col-"]:first-child,.keu-ranap-scroll .dataTables_wrapper>.row>[class*=" col-"]:first-child{flex:1 0 auto}
         .keu-ranap-scroll .dataTables_wrapper>.row>[class^="col-"]:last-child,.keu-ranap-scroll .dataTables_wrapper>.row>[class*=" col-"]:last-child{position:sticky;right:0;z-index:16;flex:0 0 auto;width:auto!important;max-width:calc(100vw - 96px);background:#fff;padding-left:12px!important;box-shadow:-14px 0 18px -18px rgba(15,23,42,.85)}
@@ -191,7 +191,7 @@ ob_start(); ?>
         .keu-ranap-scroll .dataTables_info{padding-top:8px;font-size:13px;white-space:normal}
         .keu-ranap-scroll .dataTables_paginate{padding-top:4px;font-size:13px;text-align:right!important}
         .keu-ranap-scroll .dataTables_paginate .pagination{justify-content:flex-end!important;flex-wrap:wrap}
-        .keu-ranap-table{min-width:8050px;width:8050px!important;margin:0!important;white-space:nowrap;border-collapse:separate!important;border-spacing:0;table-layout:fixed;background:#fff;color:#000}
+        .keu-ranap-table{min-width:8154px;width:8154px!important;margin:0!important;white-space:nowrap;border-collapse:separate!important;border-spacing:0;table-layout:fixed;background:#fff;color:#000}
         .keu-ranap-table th,.keu-ranap-table td{vertical-align:middle!important;border:1px solid #111!important;padding:6px 8px!important;line-height:1.25}
         .keu-ranap-table thead th{background:#d9e2f3!important;color:#000!important;text-align:center;font-size:13px;font-weight:800;white-space:normal;line-height:1.15}
         .keu-ranap-table thead tr:first-child th{background:#cfd8e8!important}
@@ -234,9 +234,9 @@ ob_start(); ?>
         .keu-rawat-btn:hover{background:#174f94;color:#fff}
         @media (max-width: 991.98px){
             .keu-ranap-scroll{margin-left:-8px;margin-right:-8px;width:calc(100% + 16px);max-width:calc(100% + 16px)}
-            .keu-ranap-scroll .dataTables_wrapper>.row{min-width:8050px;padding-left:8px;padding-right:8px}
+            .keu-ranap-scroll .dataTables_wrapper>.row{min-width:8154px;padding-left:8px;padding-right:8px}
             .keu-ranap-scroll .dataTables_wrapper>.row>[class^="col-"]:last-child,.keu-ranap-scroll .dataTables_wrapper>.row>[class*=" col-"]:last-child{max-width:calc(100vw - 24px);padding-right:8px!important}
-            .keu-ranap-table{min-width:8050px;width:8050px!important}
+            .keu-ranap-table{min-width:8154px;width:8154px!important}
             .keu-ranap-table th,.keu-ranap-table td{padding:5px 7px!important}
             .keu-ranap-table thead th,.keu-ranap-table tbody td{font-size:12px}
             .keu-rawat-btn{font-size:11px;padding:3px 7px}
@@ -278,7 +278,7 @@ ob_start(); ?>
                 <col style="width:104px">
                 <col style="width:104px">
                 <col style="width:280px">
-                <?php for ($i = 0; $i < 5; $i++): ?>
+                <?php for ($i = 0; $i < 6; $i++): ?>
                     <col style="width:104px">
                 <?php endfor; ?>
                 <?php for ($i = 0; $i < 3; $i++): ?>
@@ -329,6 +329,7 @@ ob_start(); ?>
                     <th rowspan="2" class="num">Phototherapy</th>
                     <th rowspan="2" class="num">Oksigen</th>
                     <th rowspan="2" class="num">Spirometri</th>
+                    <th rowspan="2" class="num">Echo</th>
                     <th rowspan="2" class="num">TOTAL</th>
                     <th rowspan="2" class="num">MARGIN</th>
                     <th colspan="3">Keterangan</th>
@@ -372,7 +373,7 @@ ob_start(); ?>
             </thead>
             <tbody>
                 <?php if (empty($rows)): ?>
-                    <tr><td colspan="61" class="analytics-empty">Tidak ada data pada periode ini.</td></tr>
+                    <tr><td colspan="62" class="analytics-empty">Tidak ada data pada periode ini.</td></tr>
                 <?php else: foreach ($rows as $row): ?>
                     <?php
                     $hasHitung = isset($row['has_hitung']) && (int) $row['has_hitung'] === 1;
@@ -439,7 +440,7 @@ ob_start(); ?>
                         </td>
                         <?php if (!$hasHitung): ?>
                             <td class="keu-not-counted">Belum dihitung</td>
-                            <?php for ($emptyCol = 1; $emptyCol < 44; $emptyCol++): ?>
+                            <?php for ($emptyCol = 1; $emptyCol < 45; $emptyCol++): ?>
                                 <td></td>
                             <?php endfor; ?>
                         <?php else: ?>
@@ -482,6 +483,7 @@ ob_start(); ?>
                         <td class="num"><?php echo aptd_currency($row['phototherapy']); ?></td>
                         <td class="num"><?php echo aptd_currency($row['oksigen']); ?></td>
                         <td class="num"><?php echo aptd_currency($row['spirometri']); ?></td>
+                        <td class="num"><?php echo aptd_currency(isset($row['echo']) ? $row['echo'] : 0); ?></td>
                         <td class="num" style="font-weight:bold;"><?php echo aptd_currency($row['total_biaya_laporan']); ?></td>
                         <td class="num <?php echo (float) $row['margin'] < 0 ? 'margin-negative' : 'margin-positive'; ?>"><?php echo aptd_currency($row['margin']); ?></td>
                         <td class="flag"><?php echo htmlspecialchars($row['ket_darah'], ENT_QUOTES, 'UTF-8'); ?></td>
