@@ -45,10 +45,11 @@ if (strlen($username) > 255 || strlen($password) > 4096) {
 
 // Buka koneksi laporan hanya setelah pembatasan dan CAPTCHA lolos.
 require_once __DIR__ . '/../config/koneksi.php';
+require_once __DIR__ . '/../config/akses.php';
 
 $passwordMd5 = md5($password);
 
-$sql = "SELECT id_users, nama_lengkap, username, jabatan, level
+$sql = "SELECT id_users, nama_lengkap, username, jabatan, level, akses_menu
         FROM tb_users
         WHERE username = ? AND password = ?
         LIMIT 1";
@@ -86,11 +87,12 @@ $_SESSION['nama_lengkap'] = $user['nama_lengkap'];
 $_SESSION['username'] = $user['username'];
 $_SESSION['jabatan'] = $user['jabatan'];
 $_SESSION['level'] = $user['level'];
+$_SESSION['akses_menu'] = aptd_account_menus($user['level'], $user['akses_menu']);
 $_SESSION['tgl_log'] = $tglLog;
 $_SESSION['jam_log'] = $jamLog;
 
 unset($_SESSION['login_error'], $_SESSION['login_old_username'], $_SESSION['login_captchas'], $_SESSION['login_csrf']);
 
-header('Location: ../main_app/main_app.php?page=beranda');
+header('Location: ../main_app/main_app.php?page=' . rawurlencode(aptd_entry_page()));
 exit;
 ?>

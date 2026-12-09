@@ -3,6 +3,7 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $root = dirname(__DIR__);
 require_once $root . '/config/akses.php';
 require_once $root . '/main_app/page/t_admin/users_helper.php';
+require_once $root . '/maintenance/AR-197-migrate-menu-access.php';
 date_default_timezone_set('Asia/Makassar');
 $checks = 0;
 function access_check($ok, $message)
@@ -18,22 +19,25 @@ function access_rejects($callback, $message)
 }
 foreach (aptd_get_access_map() as $level => $pages) {
     foreach (array_keys(aptd_get_routes()) as $page) {
-        access_check(aptd_can_access($level, $page) === aptd_role_can_access($level, $page), 'Akses bawaan tetap sama');
+        access_check(!aptd_can_access($level, $page), 'Tanpa identitas DB, level tidak memberikan akses');
     }
 }
 $catalog = aptd_extra_menu_catalog();
-access_check(!isset($catalog['users_admin'], $catalog['beranda']), 'Admin dan beranda bukan akses tambahan');
+access_check(!isset($catalog['users_admin']) && isset($catalog['beranda']), 'Beranda dapat dipilih, administrasi perlu akses penuh');
 foreach ($catalog as $menu => $item) {
     access_check(isset(aptd_get_routes()[$menu]), 'Menu memiliki route');
     access_check(in_array($menu, aptd_extra_access_pages([$menu]), true), 'Submenu utama terbawa');
 }
 access_check(aptd_validate_extra_menus(['data_vaksinasi_haji', 'data_vaksinasi_haji']) === ['data_vaksinasi_haji'], 'Duplikasi menu dinormalisasi');
-foreach (['*', ['users_admin'], ['export_vaksinasi_haji_pdf'], ['tidak_ada'], [['data_vaksinasi_haji']]] as $bad) {
+foreach (['*', ['*', 'beranda'], ['users_admin'], ['export_vaksinasi_haji_pdf'], ['tidak_ada'], [['data_vaksinasi_haji']]] as $bad) {
     access_rejects(function () use ($bad) { aptd_validate_extra_menus($bad); }, 'Payload akses palsu ditolak');
 }
-foreach ([null, '', 'invalid JSON', '["users_admin","*",["data_vaksinasi_haji"]]'] as $json) {
+foreach ([null, '', 'invalid JSON', '{"0":"beranda"}', '["users_admin","*",["data_vaksinasi_haji"]]'] as $json) {
     access_check(aptd_decode_extra_menus($json) === [], 'Data akses rusak tidak memberi tambahan');
 }
+access_check(aptd_validate_extra_menus(['*']) === ['*'], 'Wildcard tunggal valid');
+access_check(aptd_account_menus('medis', null) === aptd_level_menu_preset('medis'), 'NULL memakai preset');
+access_check(aptd_account_menus('medis', '[]') === [], 'Array kosong mencabut semua menu');
 access_check(in_array('export_vaksinasi_haji_pdf', aptd_extra_access_pages(['data_vaksinasi_haji']), true), 'PDF terkait terbawa');
 access_check(!in_array('export_diare', aptd_extra_access_pages(['data_vaksinasi_haji']), true), 'Ekspor lain tidak ikut terbuka');
 access_check(aptd_direct_report_pages('page/t_klinis/t_kode_penyakit/export_kode_penyakit.php', ['mode' => 'ranap_bedah']) === ['data_pasien_kode_penyakit_bedah_ranap'], 'Ekspor diperiksa per mode');
@@ -52,12 +56,12 @@ if (in_array('--db', $argv, true)) {
         $input = ['action' => 'create', 'nama_lengkap' => 'User Uji', 'username' => 'akses_uji', 'password' => 'secret12', 'jabatan' => 'Unit Uji', 'level' => 'users', 'akses_menu' => ['data_vaksinasi_haji'], 'csrf_token' => 'fixture-csrf'];
         aptd_admin_write_user($mysqli, $input, 1, $levels);
         $created = $mysqli->query("SELECT * FROM tb_users WHERE username='akses_uji'")->fetch_assoc();
-        access_check(aptd_decode_extra_menus($created['akses_menu']) === ['data_vaksinasi_haji'], 'Tambahan disimpan saat create');
+        access_check(aptd_decode_extra_menus($created['akses_menu']) === ['data_vaksinasi_haji'], 'Daftar izin disimpan saat create');
         $userId = (int) $created['id_users'];
         $_SESSION = ['login_aptd_rspi' => true, 'id_user' => $userId, 'level' => 'users'];
         aptd_access_current_user(true);
-        access_check(aptd_can_access('users', 'data_vaksinasi_haji') && aptd_can_access('users', 'export_vaksinasi_haji_pdf'), 'Akun tambahan dapat membuka halaman dan PDF');
-        access_check(aptd_can_access('users', 'beranda') && !aptd_can_access('users', 'diare_data') && !aptd_can_access('users', 'users_admin'), 'Bawaan tetap ada, menu lain tetap tertutup');
+        access_check(aptd_can_access('users', 'data_vaksinasi_haji') && aptd_can_access('users', 'export_vaksinasi_haji_pdf'), 'Akun dapat membuka halaman dan PDF terkait');
+        access_check(!aptd_can_access('users', 'beranda') && !aptd_can_access('users', 'diare_data') && !aptd_can_access('users', 'users_admin'), 'Hanya menu terpilih yang dibuka');
         access_rejects(function () use ($mysqli, $input, $userId, $levels) { aptd_admin_write_user($mysqli, $input, $userId, $levels); }, 'Nonadmin tidak dapat menyimpan user');
         $_SESSION = ['login_aptd_rspi' => true, 'id_user' => 1, 'level' => 'admin', 'user_admin_csrf' => 'fixture-csrf'];
         aptd_access_current_user(true);
@@ -66,16 +70,35 @@ if (in_array('--db', $argv, true)) {
         access_check($mysqli->query('SELECT password FROM tb_users WHERE id_users=' . $userId)->fetch_assoc()['password'] === $created['password'], 'Password kosong tidak mengubah hash');
         $_SESSION = ['login_aptd_rspi' => true, 'id_user' => $userId, 'level' => 'users'];
         aptd_access_current_user(true);
-        access_check($_SESSION['level'] === 'medis' && aptd_can_access('users', 'diare_data') && aptd_can_access('users', 'adime_gizi'), 'Level terbaru dan tambahan digabung tanpa login ulang');
+        access_check($_SESSION['level'] === 'medis' && !aptd_can_access('users', 'diare_data') && aptd_can_access('users', 'adime_gizi'), 'Preset yang dicabut tetap tertutup tanpa login ulang');
         $_SESSION = ['login_aptd_rspi' => true, 'id_user' => 1, 'level' => 'admin', 'user_admin_csrf' => 'fixture-csrf'];
         aptd_access_current_user(true);
         $update['akses_menu'] = [];
         aptd_admin_write_user($mysqli, $update, 1, $levels);
         $_SESSION = ['login_aptd_rspi' => true, 'id_user' => $userId, 'level' => 'medis'];
         aptd_access_current_user(true);
-        access_check(aptd_can_access('medis', 'diare_data') && !aptd_can_access('medis', 'data_vaksinasi_haji') && !aptd_can_access('medis', 'export_vaksinasi_haji_pdf'), 'Pencabutan tambahan menutup halaman dan PDF, bawaan tetap ada');
+        access_check(!aptd_can_access('medis', 'diare_data') && !aptd_can_access('medis', 'data_vaksinasi_haji') && !aptd_can_access('medis', 'export_vaksinasi_haji_pdf'), 'Pencabutan menutup halaman dan PDF');
         $_SESSION = ['login_aptd_rspi' => true, 'id_user' => 1, 'level' => 'admin', 'user_admin_csrf' => 'fixture-csrf'];
         aptd_access_current_user(true);
+        $update['akses_menu'] = ['*'];
+        aptd_admin_write_user($mysqli, $update, 1, $levels);
+        $_SESSION = ['login_aptd_rspi' => true, 'id_user' => $userId, 'level' => 'medis'];
+        aptd_access_current_user(true);
+        foreach (array_keys(aptd_get_routes()) as $route) {
+            access_check(aptd_can_access('medis', $route), 'Wildcard membuka semua rute terdaftar');
+        }
+        access_check(!aptd_can_access('medis', 'bukan_route'), 'Wildcard tidak membuka rute yang tidak terdaftar');
+        $_SESSION = ['login_aptd_rspi' => true, 'id_user' => 1, 'level' => 'admin', 'user_admin_csrf' => 'fixture-csrf'];
+        aptd_access_current_user(true);
+        aptd_admin_write_user($mysqli, array_merge($update, ['id_users' => '2', 'username' => 'medis_uji', 'akses_menu' => ['rekap_pasien_prmrj']]), 1, $levels);
+        $plan = aptd_menu_migration_plan($mysqli);
+        access_check(count($plan['changes']) === 1, 'Migrasi hanya memilih akun dengan daftar lama');
+        $planMenus = aptd_decode_extra_menus($plan['changes'][0]['new']);
+        $before = array_unique(array_merge(aptd_role_pages('medis'), aptd_extra_access_pages(['rekap_pasien_prmrj'])));
+        $after = aptd_extra_access_pages($planMenus);
+        access_check(!array_diff($before, $after) && !array_diff($after, $before), 'Izin sebelum dan sesudah migrasi identik');
+        access_check(in_array('rekap_pasien_prmrj_detail', $after, true), 'Akses detail mengikuti menu');
+        $update['akses_menu'] = [];
         foreach ([['csrf_token' => 'bad'], ['akses_menu' => ['users_admin']], ['akses_menu' => 'data_vaksinasi_haji'], ['username' => 'medis_uji'], ['id_users' => '99999', 'action' => 'update']] as $bad) {
             $bad = array_merge($update, $bad);
             access_rejects(function () use ($mysqli, $bad, $levels) { aptd_admin_write_user($mysqli, $bad, 1, $levels); }, 'Simpan invalid dibatalkan');

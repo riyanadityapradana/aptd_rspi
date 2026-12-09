@@ -1,0 +1,168 @@
+#pages :is(.analytics-wrap, .analytics-panel, .analytics-grid > *, .dataTables_wrapper) {
+    min-width: 0;
+}
+
+#pages .analytics-wrap {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+#pages :is(.table-responsive, .table-responsive-sm, .table-responsive-md, .table-responsive-lg, .table-responsive-xl) {
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+#pages .referral-detail-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 500px), 1fr));
+}
+
+#pages .aptd-dt-controls,
+#pages .aptd-dt-footer {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px 16px;
+    min-width: 0;
+}
+
+#pages .aptd-dt-controls { padding: 0 0 10px; }
+#pages .aptd-dt-footer { padding: 10px 0 0; }
+#pages :is(.aptd-dt-controls, .aptd-dt-footer):empty { display: none; }
+
+#pages :is(.aptd-dt-controls, .keu-ralan-search) .dataTables_filter {
+    max-width: 100%;
+    margin-left: auto;
+}
+
+#pages :is(.aptd-dt-controls, .keu-ralan-search) :is(.dataTables_filter, .dataTables_length) label {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0;
+    color: #405972;
+    font-size: 13px;
+    white-space: normal;
+}
+
+#pages :is(.aptd-dt-controls, .keu-ralan-search) .dataTables_filter input {
+    width: min(100%, 232px);
+    min-width: 0;
+    margin: 0;
+}
+
+#pages :is(.aptd-dt-controls, .keu-ralan-search) :is(input, select).form-control {
+    min-height: 36px;
+    border-color: #cbd9e8;
+    border-radius: 8px;
+    background-color: #fbfdff;
+    color: #233e58;
+    font-size: 13px;
+}
+
+#pages .aptd-dt-controls .dataTables_length select {
+    flex-shrink: 0;
+    width: auto;
+    min-width: 52px;
+}
+
+#pages :is(.aptd-dt-footer, .keu-ralan-pagination-bar) .dataTables_info {
+    padding: 0;
+    color: #536981;
+    font-size: 13px;
+    text-align: left;
+    white-space: normal;
+}
+
+#pages :is(.aptd-dt-footer, .keu-ralan-pagination-bar) .dataTables_paginate {
+    max-width: 100%;
+    margin: 0 0 0 auto;
+    padding: 0;
+}
+
+#pages :is(.aptd-dt-footer, .keu-ralan-pagination-bar) .pagination {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+    margin: 0;
+}
+
+#pages :is(.aptd-dt-footer, .keu-ralan-pagination-bar) .page-link {
+    min-width: 34px;
+    min-height: 34px;
+    margin: 0;
+    padding: 7px 9px;
+    border: 1px solid #d6e2ef;
+    border-radius: 7px;
+    color: #245686;
+    font-size: 13px;
+    line-height: 1.35;
+    text-align: center;
+}
+
+#pages :is(.aptd-dt-footer, .keu-ralan-pagination-bar) .page-item.active .page-link {
+    border-color: #245b95;
+    background: #245b95;
+    color: #fff;
+    font-weight: 700;
+}
+
+#pages :is(.aptd-dt-footer, .keu-ralan-pagination-bar) .page-item.disabled .page-link {
+    background: #f5f8fc;
+    color: #63778d;
+}
+
+#pages .aptd-dt-viewport {
+    max-width: 100%;
+    overflow-x: auto;
+    border: 1px solid #dce6ef;
+    border-radius: 9px;
+    background: #fff;
+    scrollbar-color: #a0b4c9 #eef3f8;
+}
+
+#pages .aptd-dt-viewport > table.dataTable {
+    min-width: 100%;
+    margin: 0 !important;
+}
+
+#pages .aptd-dt-viewport > table.dataTable :is(th, td) {
+    vertical-align: middle;
+}
+
+#pages .aptd-dt-viewport > table.dataTable td.dataTables_empty {
+    padding: 20px 12px;
+    color: #536981;
+}
+
+#pages .prmrj-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    padding-top: 10px;
+}
+
+#pages .prmrj-footer .prmrj-meta { display: grid; gap: 2px; margin: 0; }
+#pages .prmrj-footer .prmrj-pagination { margin: 0 0 0 auto; }
+#pages :is(.prmrj-pagination a, .prmrj-pagination span, .task4-pages button, .wt25-pages .btn) {
+    min-width: 34px;
+    min-height: 34px;
+    border-radius: 7px;
+}
+
+#pages :is(.task4-pagination, .wt25-pagination) { flex-wrap: wrap; gap: 8px 16px; }
+#pages :is(.task4-pages, .wt25-pages) { margin-left: auto; max-width: 100%; flex-wrap: wrap; }
+
+@media (max-width: 575.98px) {
+    #pages :is(.aptd-dt-controls, .aptd-dt-footer) {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    #pages .aptd-dt-controls .dataTables_filter { width: 100%; }
+    #pages .aptd-dt-controls .dataTables_filter input { flex: 1; width: auto; }
+    #pages :is(.aptd-dt-footer, .keu-ralan-pagination-bar) .dataTables_paginate { margin-left: 0; }
+    #pages :is(.aptd-dt-footer, .keu-ralan-pagination-bar) .pagination { justify-content: flex-start; }
+    #pages .prmrj-footer { align-items: flex-start; flex-direction: column; }
+    #pages :is(.prmrj-footer .prmrj-pagination, .task4-pages, .wt25-pages) { margin-left: 0; }
+}

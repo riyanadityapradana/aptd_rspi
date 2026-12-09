@@ -6,7 +6,7 @@ $filterInfo = aptd_diag_awal_ranap_filter_info_label($startDate, $endDate, $filt
 $filterQuery = aptd_diag_awal_ranap_filter_query($startDate, $endDate, $filterBy);
 $levelLogin = isset($_SESSION['level']) ? $_SESSION['level'] : '';
 $namaLogin = isset($_SESSION['nama_lengkap']) ? $_SESSION['nama_lengkap'] : '';
-$canInputDiagnosa = $levelLogin === 'perawat' || $levelLogin === 'admin';
+$canInputDiagnosa = $levelLogin === 'perawat' || aptd_has_full_access();
 $saveMessage = null;
 
 $requestMethod = isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET';
@@ -302,10 +302,10 @@ $rows = $filterValid ? aptd_diag_awal_ranap_fetch_rows($mysqli, $startDate, $end
             var initTable = function() {
                 if (!$.fn.DataTable || !$(tableSelector).length) { return false; }
                 if (!$.fn.DataTable.isDataTable(tableSelector)) {
-                    $(tableSelector).DataTable({
+                    return initDataTable(tableSelector, {
                         lengthChange: false,
                         paging: true,
-                        pagingType: 'numbers',
+                        pagingType: 'simple_numbers',
                         scrollCollapse: true,
                         ordering: true,
                         info: true,

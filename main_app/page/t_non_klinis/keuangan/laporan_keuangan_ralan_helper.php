@@ -707,6 +707,7 @@ function aptd_keu_ralan_fetch_rows(
             rp.kd_poli,
             pl.nm_poli,
             d.nm_dokter,
+            d.kd_sps,
             COALESCE(s.nm_sps, '') AS nm_sps,
             pj.png_jawab AS jenis_bayar,
             rp.stts AS status_periksa,
@@ -767,6 +768,7 @@ function aptd_keu_ralan_fetch_rows(
             rp.kd_poli,
             pl.nm_poli,
             d.nm_dokter,
+            d.kd_sps,
             s.nm_sps,
             pj.png_jawab,
             rp.stts,
@@ -1316,6 +1318,16 @@ function aptd_keu_ralan_calculate_doctor_fee($claimUsed, array $facts)
         . ' + Detail Rp ' . aptd_currency($bhpLabDetail);
     $result['bhp_lab_pa_rule'] = 'BHP Lab PA: Rp ' . aptd_currency($bhpLabPa);
 
+    // AR-200: pada kunjungan dokter jantung tanpa Echo, hanya tarif pemeriksaan yang berlaku.
+    if (($facts['kd_sps'] ?? '') === 'S0015' && empty($facts['has_echo'])) {
+        $examFee = $facts['cardiology_exam_fee'] ?? null;
+        $result['jd_pemeriksaan'] = round(max(0, (float) $examFee), 2);
+        $result['jd_rule'] = $examFee === null
+            ? 'Jantung tanpa Echo: tindakan pemeriksaan dokter tidak ditemukan'
+            : 'Jantung tanpa Echo: tarif satu pemeriksaan dari transaksi dokter';
+        return $result;
+    }
+
     // AR-153: dokter Poli Umum hanya menerima jasa pemeriksaan. Semua tindakan
     // tambahan tidak boleh memicu JD Prosedur, termasuk HD, operasi, atau injeksi.
     if (aptd_keu_ralan_is_general_poli(isset($facts['poli_name']) ? $facts['poli_name'] : '')) {
@@ -1443,6 +1455,45 @@ function aptd_keu_ralan_echo_cost_sql($inList)
         GROUP BY echo_transactions.no_rawat";
 }
 
+function aptd_keu_ralan_cardiology_exam_fees(mysqli $mysqli, array $noRawatList)
+{
+    if (!$noRawatList) {
+        return [];
+    }
+    $inList = implode(',', array_map(function ($noRawat) use ($mysqli) {
+        return "'" . $mysqli->real_escape_string($noRawat) . "'";
+    }, $noRawatList));
+    $sql = "
+        SELECT t.no_rawat, COALESCE(t.tarif_tindakandr, 0) AS exam_fee
+        FROM (
+            SELECT no_rawat, kd_jenis_prw, kd_dokter, tgl_perawatan, jam_rawat, tarif_tindakandr, 1 AS source_order
+            FROM rawat_jl_dr
+            WHERE no_rawat IN ($inList)
+            UNION ALL
+            SELECT no_rawat, kd_jenis_prw, kd_dokter, tgl_perawatan, jam_rawat, tarif_tindakandr, 2 AS source_order
+            FROM rawat_jl_drpr
+            WHERE no_rawat IN ($inList)
+        ) t
+        INNER JOIN reg_periksa rp ON rp.no_rawat = t.no_rawat AND rp.kd_dokter = t.kd_dokter
+        INNER JOIN jns_perawatan jp ON jp.kd_jenis_prw = t.kd_jenis_prw
+        WHERE LOWER(jp.nm_perawatan) LIKE '%pemeriksaan%'
+        ORDER BY t.no_rawat, t.tgl_perawatan, t.jam_rawat, t.source_order, t.kd_jenis_prw, exam_fee";
+    $result = $mysqli->query($sql);
+    if (!$result) {
+        throw new RuntimeException('Data tarif pemeriksaan spesialis jantung tidak dapat dimuat.');
+    }
+    $fees = [];
+    while ($row = $result->fetch_assoc()) {
+        // Ambil satu transaksi paling awal per kunjungan, termasuk jika tarifnya nol.
+        $noRawat = $row['no_rawat'];
+        if (!isset($fees[$noRawat])) {
+            $fees[$noRawat] = (float) $row['exam_fee'];
+        }
+    }
+    $result->free();
+    return $fees;
+}
+
 function aptd_keu_ralan_apply_doctor_fees(mysqli $mysqli, array &$rows)
 {
     if (empty($rows)) {
@@ -1456,6 +1507,7 @@ function aptd_keu_ralan_apply_doctor_fees(mysqli $mysqli, array &$rows)
         $noRawatList[$noRawat] = $noRawat;
         $factsByNoRawat[$noRawat] = [
             'specialist_name' => isset($row['nm_sps']) ? (string) $row['nm_sps'] : '',
+            'kd_sps' => trim((string) ($row['kd_sps'] ?? '')),
             'poli_name' => isset($row['nm_poli']) ? (string) $row['nm_poli'] : '',
             'kd_poli' => isset($row['kd_poli']) ? (string) $row['kd_poli'] : '',
             'has_hd' => 0,
@@ -1634,6 +1686,15 @@ function aptd_keu_ralan_apply_doctor_fees(mysqli $mysqli, array &$rows)
             $factsByNoRawat[$noRawat]['spirometry_cost'] = (float) $treatment['spirometry_cost'];
             $factsByNoRawat[$noRawat]['nutrition_count'] = (int) $treatment['nutrition_count'];
             $factsByNoRawat[$noRawat]['nutrition_material_cost'] = (float) $treatment['nutrition_material_cost'];
+        }
+        $treatmentResult->free();
+
+        $cardiologyVisits = array_filter($noRawatChunk, function ($noRawat) use ($factsByNoRawat) {
+            $facts = $factsByNoRawat[$noRawat];
+            return $facts['kd_sps'] === 'S0015' && !$facts['has_echo'];
+        });
+        foreach (aptd_keu_ralan_cardiology_exam_fees($mysqli, $cardiologyVisits) as $noRawat => $fee) {
+            $factsByNoRawat[$noRawat]['cardiology_exam_fee'] = $fee;
         }
 
         $echoResult = $mysqli->query(aptd_keu_ralan_echo_cost_sql($inList));

@@ -158,32 +158,34 @@ $exportUrl = 'page/t_klinis/export_rekap_pasien_prmrj_pdf.php';
             </table>
         </div>
 
-        <div class="prmrj-meta">
-            <span>Menampilkan <?php echo number_format($firstShown, 0, ',', '.'); ?>-<?php echo number_format($lastShown, 0, ',', '.'); ?> dari <?php echo number_format($summary['filtered_total'], 0, ',', '.'); ?> pasien<?php echo $search !== '' ? ' hasil pencarian' : ''; ?>.</span>
-            <span>Waktu query ringkasan: <?php echo number_format($summary['query_seconds'], 3, ',', '.'); ?> detik</span>
-        </div>
+        <div class="prmrj-footer">
+            <div class="prmrj-meta">
+                <span>Menampilkan <?php echo number_format($firstShown, 0, ',', '.'); ?>-<?php echo number_format($lastShown, 0, ',', '.'); ?> dari <?php echo number_format($summary['filtered_total'], 0, ',', '.'); ?> pasien<?php echo $search !== '' ? ' hasil pencarian' : ''; ?>.</span>
+                <span>Waktu query ringkasan: <?php echo number_format($summary['query_seconds'], 3, ',', '.'); ?> detik</span>
+            </div>
 
-        <?php if ($summary['last_page'] > 1): ?>
-            <nav class="prmrj-pagination" aria-label="Navigasi halaman pasien PRMRJ">
-                <?php if ($summary['page'] > 1): ?>
-                    <a href="<?php echo aptd_prmrj_h(aptd_prmrj_page_url($summary['page'] - 1, $period, $search)); ?>" aria-label="Halaman sebelumnya">‹</a>
-                <?php else: ?><span class="disabled">‹</span><?php endif; ?>
-                <?php
-                $pageStart = max(1, $summary['page'] - 2);
-                $pageEnd = min($summary['last_page'], $summary['page'] + 2);
-                for ($pageNumber = $pageStart; $pageNumber <= $pageEnd; $pageNumber++):
-                ?>
-                    <?php if ($pageNumber === $summary['page']): ?>
-                        <span class="active" aria-current="page"><?php echo $pageNumber; ?></span>
-                    <?php else: ?>
-                        <a href="<?php echo aptd_prmrj_h(aptd_prmrj_page_url($pageNumber, $period, $search)); ?>"><?php echo $pageNumber; ?></a>
-                    <?php endif; ?>
-                <?php endfor; ?>
-                <?php if ($summary['page'] < $summary['last_page']): ?>
-                    <a href="<?php echo aptd_prmrj_h(aptd_prmrj_page_url($summary['page'] + 1, $period, $search)); ?>" aria-label="Halaman berikutnya">›</a>
-                <?php else: ?><span class="disabled">›</span><?php endif; ?>
-            </nav>
-        <?php endif; ?>
+            <?php if ($summary['last_page'] > 1): ?>
+                <nav class="prmrj-pagination" aria-label="Navigasi halaman pasien PRMRJ">
+                    <?php if ($summary['page'] > 1): ?>
+                        <a href="<?php echo aptd_prmrj_h(aptd_prmrj_page_url($summary['page'] - 1, $period, $search)); ?>" aria-label="Halaman sebelumnya">‹</a>
+                    <?php else: ?><span class="disabled">‹</span><?php endif; ?>
+                    <?php
+                    $pageStart = max(1, $summary['page'] - 2);
+                    $pageEnd = min($summary['last_page'], $summary['page'] + 2);
+                    for ($pageNumber = $pageStart; $pageNumber <= $pageEnd; $pageNumber++):
+                    ?>
+                        <?php if ($pageNumber === $summary['page']): ?>
+                            <span class="active" aria-current="page"><?php echo $pageNumber; ?></span>
+                        <?php else: ?>
+                            <a href="<?php echo aptd_prmrj_h(aptd_prmrj_page_url($pageNumber, $period, $search)); ?>"><?php echo $pageNumber; ?></a>
+                        <?php endif; ?>
+                    <?php endfor; ?>
+                    <?php if ($summary['page'] < $summary['last_page']): ?>
+                        <a href="<?php echo aptd_prmrj_h(aptd_prmrj_page_url($summary['page'] + 1, $period, $search)); ?>" aria-label="Halaman berikutnya">›</a>
+                    <?php else: ?><span class="disabled">›</span><?php endif; ?>
+                </nav>
+            <?php endif; ?>
+        </div>
         <noscript><div class="alert alert-warning prmrj-noscript">JavaScript diperlukan untuk membuka rincian kunjungan.</div></noscript>
     </section>
 </div>

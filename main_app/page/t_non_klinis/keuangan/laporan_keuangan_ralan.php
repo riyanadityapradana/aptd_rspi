@@ -88,7 +88,7 @@ function aptd_keu_ralan_datatable_response(mysqli $mysqli)
     $orderColumn = isset($request['order'][0]['column']) ? (int) $request['order'][0]['column'] : 0;
     $orderDirection = isset($request['order'][0]['dir']) ? $request['order'][0]['dir'] : 'asc';
     $reportPage = (int) floor($start / $length);
-    $canCalculateKeuangan = in_array($level, ['admin', 'keuangan'], true);
+    $canCalculateKeuangan = aptd_has_full_access() || $level === 'keuangan';
 
     try {
         $recordsTotal = aptd_keu_ralan_count_rows($mysqli, $startDate, $endDate, $kdPoli);
@@ -298,7 +298,7 @@ function aptd_keu_ralan_bulk_daily_response(mysqli $mysqli)
         !isset($_SESSION['login_aptd_rspi'])
         || $_SESSION['login_aptd_rspi'] !== true
         || !aptd_can_access($level, 'laporan_keuangan_ralan')
-        || !in_array($level, ['admin', 'keuangan'], true)
+        || (!aptd_has_full_access() && $level !== 'keuangan')
     ) {
         http_response_code(403);
         echo json_encode(['success' => false, 'message' => 'Anda tidak memiliki akses untuk menghitung data keuangan.']);
@@ -345,7 +345,7 @@ function aptd_keu_ralan_import_apotek_response(mysqli $mysqli)
         !isset($_SESSION['login_aptd_rspi'])
         || $_SESSION['login_aptd_rspi'] !== true
         || !aptd_can_access($level, 'laporan_keuangan_ralan')
-        || !in_array($level, ['admin', 'keuangan'], true)
+        || (!aptd_has_full_access() && $level !== 'keuangan')
     ) {
         http_response_code(403);
         echo json_encode([
@@ -411,7 +411,7 @@ if (isset($_GET['keu_ralan_mode']) && $_GET['keu_ralan_mode'] === 'import_apotek
 
 list($startDate, $endDate, $kdPoli, $filterValid, $filterMessage) = aptd_keu_ralan_filters();
 $levelLogin = isset($_SESSION['level']) ? $_SESSION['level'] : '';
-$canCalculateKeuangan = in_array($levelLogin, ['admin', 'keuangan'], true);
+$canCalculateKeuangan = aptd_has_full_access() || $levelLogin === 'keuangan';
 $saveMessage = null;
 $isReportRowAction = (isset($_POST['calculate_keu_row']) && $_POST['calculate_keu_row'] === '1')
     || (isset($_POST['use_history_claim']) && $_POST['use_history_claim'] === '1');
@@ -550,7 +550,7 @@ ob_start(); ?>
         .keu-ralan-cards{width:100%;min-width:0;grid-template-columns:repeat(5,minmax(0,1fr))}
         .keu-ralan-cards .analytics-card{min-width:0;overflow:hidden}
         .keu-ralan-cards .analytics-v,.keu-ralan-cards .analytics-s{overflow-wrap:anywhere}
-        .keu-ralan-table-panel{width:100%;min-width:0;max-width:100%;overflow:hidden;margin-bottom:52px}
+        .keu-ralan-table-panel{container:keu-ralan-table / inline-size;width:100%;min-width:0;max-width:100%;overflow:hidden;margin-bottom:52px}
         .keu-ralan-scroll{display:block;width:100%;max-width:100%;overflow-x:auto;position:relative;isolation:isolate;padding-bottom:10px;background:#fff}
         .keu-ralan-scroll::-webkit-scrollbar{height:14px}
         .keu-ralan-scroll::-webkit-scrollbar-thumb{background:#8b97aa;border-radius:999px;border:2px solid #eef2f7}
@@ -618,6 +618,21 @@ ob_start(); ?>
         .keu-calc-btn:hover{background:#166534;color:#fff}
         .keu-calc-btn:disabled{background:#9ca3af;cursor:not-allowed}
         @media(max-width:991px){.keu-ralan-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+        @container keu-ralan-table (max-width: 1140px) {
+            .keu-ralan-table thead tr:first-child>th:nth-child(n+5):nth-child(-n+6),
+            .keu-ralan-table :is(tbody,tfoot) td:nth-child(n+5):nth-child(-n+6){position:static;box-shadow:none;border-right-color:#dce6ef!important}
+        }
+        @container keu-ralan-table (max-width: 760px) {
+            .keu-ralan-table thead tr:first-child>th:nth-child(n+3):nth-child(-n+4),
+            .keu-ralan-table :is(tbody,tfoot) td:nth-child(n+3):nth-child(-n+4){position:static}
+            .keu-ralan-table-toolbar{flex-wrap:wrap}
+        }
+        @container keu-ralan-table (max-width: 490px) {
+            .keu-ralan-table thead tr:first-child>th:nth-child(2),
+            .keu-ralan-table :is(tbody,tfoot) td:nth-child(2){position:static}
+            .keu-ralan-pagination-bar{align-items:stretch;flex-direction:column}
+            .keu-ralan-pagination-actions{margin-left:0}
+        }
         @media(max-width:576px){
             .keu-ralan-cards{grid-template-columns:minmax(0,1fr)}
             .keu-ralan-table-toolbar{align-items:stretch;flex-direction:column}
@@ -820,6 +835,7 @@ ob_start(); ?>
                 var info = $('#table4_info');
                 var paginate = $('#table4_paginate');
                 if (filter.length) {
+                    filter.find('input').attr('aria-label', 'Cari dalam tabel');
                     filter.appendTo('#keuRalanSearch');
                 }
                 if (info.length) {
@@ -861,13 +877,14 @@ ob_start(); ?>
             var table = $('#table4').DataTable({
                 processing: true,
                 serverSide: true,
+                dom: 'rftip',
                 deferRender: true,
                 searchDelay: 350,
                 lengthChange: false,
                 pageLength: pageLength,
                 displayStart: Math.max(0, targetPage) * pageLength,
                 paging: true,
-                pagingType: 'numbers',
+                pagingType: 'simple_numbers',
                 scrollCollapse: true,
                 ordering: true,
                 order: [[0, 'asc']],

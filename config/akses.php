@@ -191,17 +191,9 @@ function aptd_role_can_access($level, $page)
 function aptd_can_access($level, $page)
 {
     $user = aptd_access_current_user();
-    if ($user !== null) {
-        if (!$user['valid']) {
-            return false;
-        }
-        $level = $user['level'];
-    }
-    if (aptd_role_can_access($level, $page)) {
-        return true;
-    }
-    if ($page === 'users_admin' || !isset(aptd_get_routes()[$page]) || $user === null) {
+    if ($user === null || !$user['valid'] || !is_string($page) || !isset(aptd_get_routes()[$page])) {
         return false;
     }
-    return in_array($page, aptd_extra_access_pages($user['menus']), true);
+    return aptd_menu_access_is_full($user['level'], $user['menus'])
+        || in_array($page, $user['pages'], true);
 }

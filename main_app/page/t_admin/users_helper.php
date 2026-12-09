@@ -38,11 +38,14 @@ function aptd_admin_write_user(mysqli $connection, array $source, $currentUserId
             throw new InvalidArgumentException('Password minimal 6 karakter.');
         }
         $menus = aptd_validate_extra_menus(isset($source['akses_menu']) ? $source['akses_menu'] : []);
+        if ($level === 'admin') {
+            $menus = ['*'];
+        }
     }
-    if ($id === (int) $currentUserId && ($action === 'delete' || ($action === 'update' && $level !== 'admin'))) {
-        throw new InvalidArgumentException('Akun admin yang sedang digunakan tidak boleh dihapus atau diturunkan levelnya.');
+    if ($id === (int) $currentUserId && ($action === 'delete' || !aptd_menu_access_is_full($level, $menus))) {
+        throw new InvalidArgumentException('Akun yang sedang digunakan tidak boleh dihapus atau kehilangan akses penuh.');
     }
-    $accessJson = empty($menus) ? null : json_encode($menus);
+    $accessJson = json_encode($menus, JSON_THROW_ON_ERROR);
     $connection->begin_transaction();
     try {
         // Kunci admin dengan urutan tetap agar dua perubahan tidak menghapus admin terakhir.
@@ -100,19 +103,25 @@ function aptd_admin_write_user(mysqli $connection, array $source, $currentUserId
         : ($action === 'delete' ? 'User berhasil dihapus.' : 'User dan akses berhasil diperbarui.');
 }
 
-function aptd_admin_render_access_select($id)
+function aptd_admin_render_access_choices($id, array $selected = [])
 {
-    echo '<div class="form-group mt-3 mb-0"><label for="' . $id . '">Akses Tambahan</label>';
-    echo '<select multiple id="' . $id . '" name="akses_menu[]" class="form-control user-extra-access" aria-describedby="' . $id . 'Summary">';
+    echo '<fieldset class="form-group mt-3 mb-0 user-access-fieldset" id="' . $id . '" aria-describedby="' . $id . 'Summary">';
+    echo '<legend>Hak Akses Menu</legend><p class="small text-muted mb-2">Level mengisi pilihan awal. Sesuaikan centang sebelum menyimpan.</p>';
+    echo '<label class="user-access-full"><input type="checkbox" name="akses_menu[]" value="*"'
+        . (in_array('*', $selected, true) ? ' checked' : '') . '> Akses penuh</label>';
+    echo '<label class="sr-only" for="' . $id . 'Search">Cari hak akses menu</label>';
+    echo '<input type="search" class="form-control form-control-sm mb-2" id="' . $id . 'Search" placeholder="Cari menu..." autocomplete="off">';
+    echo '<div class="user-access-list">';
     $lastGroup = null;
     foreach (aptd_extra_menu_catalog() as $page => $item) {
         if ($lastGroup !== $item['group']) {
-            if ($lastGroup !== null) { echo '</optgroup>'; }
-            echo '<optgroup label="' . htmlspecialchars($item['group'], ENT_QUOTES, 'UTF-8') . '">';
+            if ($lastGroup !== null) { echo '</div>'; }
+            echo '<div data-access-group><strong>' . aptd_shell_html($item['group']) . '</strong>';
             $lastGroup = $item['group'];
         }
-        echo '<option value="' . htmlspecialchars($page, ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($item['label'], ENT_QUOTES, 'UTF-8') . '</option>';
+        echo '<label><input type="checkbox" name="akses_menu[]" value="' . aptd_shell_html($page) . '"'
+            . (in_array($page, $selected, true) ? ' checked' : '') . '> ' . aptd_shell_html($item['label']) . '</label>';
     }
-    if ($lastGroup !== null) { echo '</optgroup>'; }
-    echo '</select><div class="user-access-summary" id="' . $id . 'Summary"></div></div>';
+    if ($lastGroup !== null) { echo '</div>'; }
+    echo '</div><div class="user-access-summary" id="' . $id . 'Summary" aria-live="polite"></div></fieldset>';
 }

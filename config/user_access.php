@@ -4,24 +4,18 @@ function aptd_extra_menu_catalog()
 {
     static $catalog = null;
     if ($catalog !== null) { return $catalog; }
-    $labels = [
-        'menuKunjunganRalan' => 'Master Kunjungan Ralan', 'menuKunjunganRanap' => 'Master Kunjungan Ranap',
-        'menuPenyakit' => 'Master Penyakit', 'menuDataKlinis' => 'Data Klinis',
-        'menuDataNonKlinis' => 'Data Non Klinis', 'menuSirs' => 'SIRS 6.3', 'menuGizi' => 'Master Gizi',
-    ];
-    $catalog = [];
+    $catalog = ['beranda' => ['label' => 'Beranda', 'group' => 'Umum']];
     $definitions = aptd_get_menu_definitions();
-    foreach ($labels as $key => $label) {
+    foreach (aptd_menu_sections() as $key => [$label]) {
+        if ($key === 'menuAdmin') { continue; }
         foreach ($definitions[$key] as $group) {
             foreach ($group as $item) {
-                if ((!isset($item['visible']) || $item['visible'] !== false) && !isset($catalog[$item['page']])) {
+                if (!isset($catalog[$item['page']])) {
                     $catalog[$item['page']] = ['label' => $item['label'], 'group' => $label];
                 }
             }
         }
     }
-    $catalog['input_data_claim'] = ['label' => 'Input Data Claim', 'group' => 'Input Data'];
-    $catalog['diagnosa_awal_sementara_ranap'] = ['label' => 'Input Diagnosa Awal', 'group' => 'Input Data'];
     return $catalog;
 }
 
@@ -43,6 +37,7 @@ function aptd_extra_menu_dependencies()
         'kunjungan_data_kecamatan_ranap' => ['export_kunjungan_kecamatan_ranap'],
         'kunjungan_data_blmSEP' => ['export_blmSEP'], 'kunjungan_data_sdhSEP' => ['export_sdhSEP'],
         'top_10_poli_ralan' => ['export_top_10_poli_ralan'],
+        'evaluasi_task4_bpjs' => ['export_evaluasi_task4_bpjs'],
         'evaluasi_task4_terawal_bpjs' => ['export_evaluasi_task4_terawal_bpjs'],
         'indikator_waktu_tunggu_poli_task_2_5' => ['export_indikator_waktu_tunggu_poli_task_2_5'],
         '10_penyakit_ugd_ponek' => ['export_10_penyakit_ugd_ponek'],
@@ -62,6 +57,9 @@ function aptd_extra_menu_dependencies()
 
 function aptd_validate_extra_menus($menus)
 {
+    if ($menus === ['*']) {
+        return $menus;
+    }
     if (!is_array($menus) || count($menus) > count(aptd_extra_menu_catalog())) {
         throw new InvalidArgumentException('Pilihan akses tambahan tidak valid.');
     }
@@ -82,7 +80,7 @@ function aptd_extra_access_pages(array $menus)
     $dependencies = aptd_extra_menu_dependencies();
     $pages = [];
     foreach ($menus as $menu) {
-        if (is_string($menu) && isset($catalog[$menu])) {
+        if (is_string($menu) && (isset($catalog[$menu]) || (isset(aptd_get_routes()[$menu]) && $menu !== 'users_admin'))) {
             $pages[] = $menu;
             foreach (isset($dependencies[$menu]) ? $dependencies[$menu] : [] as $page) {
                 $pages[] = $page;
@@ -94,17 +92,45 @@ function aptd_extra_access_pages(array $menus)
 
 function aptd_decode_extra_menus($json)
 {
-    if ($json === null || $json === '') {
+    if (!is_string($json) || trim($json) === '') {
         return [];
     }
-    $decoded = json_decode($json, true);
-    if (!is_array($decoded) || json_last_error() !== JSON_ERROR_NONE) {
+    $decoded = json_decode($json);
+    if (!is_array($decoded)) {
         return [];
     }
+    if ($decoded === ['*']) { return $decoded; }
     // ID yang telah dihapus dari katalog tidak dapat membuka halaman lain.
-    return array_values(array_filter($decoded, function ($value) {
-        return is_string($value) && isset(aptd_extra_menu_catalog()[$value]);
+    return array_values(array_unique(array_filter($decoded, function ($value) {
+        return is_string($value) && $value !== 'users_admin' && isset(aptd_get_routes()[$value]);
+    })));
+}
+
+function aptd_menu_access_is_full($level, array $menus)
+{
+    return $level === 'admin' || $menus === ['*'];
+}
+
+function aptd_level_menu_preset($level)
+{
+    return array_values(array_filter(array_keys(aptd_extra_menu_catalog()), function ($page) use ($level) {
+        return aptd_role_can_access($level, $page);
     }));
+}
+
+function aptd_role_pages($level)
+{
+    return array_values(array_filter(array_keys(aptd_get_routes()), function ($page) use ($level) {
+        return aptd_role_can_access($level, $page);
+    }));
+}
+
+function aptd_account_menus($level, $json)
+{
+    if ($level === 'admin') { return ['*']; }
+    return $json === null || trim($json) === ''
+        ? aptd_level_menu_preset($level)
+        : aptd_decode_extra_menus($json);
 }
 
 function aptd_access_current_user($refresh = false)
@@ -135,9 +161,13 @@ function aptd_access_current_user($refresh = false)
         $statement->execute();
         $row = $statement->get_result()->fetch_assoc();
         $statement->close();
-        if ($row && isset(aptd_get_access_map()[$row['level']])) {
-            $user = ['valid' => true, 'level' => $row['level'], 'menus' => aptd_decode_extra_menus($row['akses_menu'])];
+        if ($row) {
+            $isPreset = $row['akses_menu'] === null || trim($row['akses_menu']) === '';
+            $menus = aptd_account_menus($row['level'], $row['akses_menu']);
+            $pages = $isPreset ? aptd_role_pages($row['level']) : aptd_extra_access_pages($menus);
+            $user = ['valid' => true, 'level' => $row['level'], 'menus' => $menus, 'pages' => $pages];
             $_SESSION['level'] = $row['level'];
+            $_SESSION['akses_menu'] = $menus;
         }
     } catch (Throwable $exception) {
         error_log('APTD akses user: ' . $exception->getMessage());
@@ -145,10 +175,20 @@ function aptd_access_current_user($refresh = false)
     return $user;
 }
 
-function aptd_has_extra_menu($page)
+function aptd_entry_page()
+{
+    $level = $_SESSION['level'] ?? '';
+    if (aptd_can_access($level, 'beranda')) { return 'beranda'; }
+    foreach (aptd_visible_menu_sections($level) as $section) {
+        return array_key_first($section['items']);
+    }
+    return 'beranda';
+}
+
+function aptd_has_full_access()
 {
     $user = aptd_access_current_user();
-    return $user !== null && $user['valid'] && in_array($page, $user['menus'], true);
+    return $user !== null && $user['valid'] && aptd_menu_access_is_full($user['level'], $user['menus']);
 }
 
 function aptd_direct_report_pages($relative, array $request)

@@ -13,6 +13,9 @@ mkdir($root . '/storage/login-security', 0777, true);
 foreach (['login.php', 'proses_login.php', 'login_security.php', 'captcha.php'] as $file) {
     copy(__DIR__ . '/../login/' . $file, $root . '/login/' . $file);
 }
+foreach (['akses.php', 'menu.php', 'user_access.php'] as $file) {
+    copy(__DIR__ . '/../config/' . $file, $root . '/config/' . $file);
+}
 
 file_put_contents($root . '/config/koneksi.php', <<<'PHP'
 <?php
@@ -34,9 +37,12 @@ class FixtureStatement {
         }
     }
     public function get_result() {
+        if (strpos($this->sql, 'SELECT level, akses_menu') === 0) {
+            return new FixtureResult($this->params[0] === 17 ? ['level' => 'users', 'akses_menu' => '["beranda"]'] : null);
+        }
         $valid = $this->params[0] === 'demo' && $this->params[1] === md5('correct-password');
         return new FixtureResult($valid ? ['id_users' => 17, 'nama_lengkap' => 'Uji Login',
-            'username' => 'demo', 'jabatan' => 'Staf', 'level' => 'users'] : null);
+            'username' => 'demo', 'jabatan' => 'Staf', 'level' => 'users', 'akses_menu' => '["beranda"]'] : null);
     }
     public function close() {}
 }
@@ -214,7 +220,8 @@ try {
     $session = json_decode(request($cookie, '/fixture.php')['body'], true);
     check(strpos($result['headers'], '../main_app/main_app.php?page=beranda') !== false && $cookie !== $oldCookie,
         'login benar menuju beranda dan mengganti ID sesi');
-    check($session['login_aptd_rspi'] === true && $session['id_user'] === 17 && $session['level'] === 'users',
+    check($session['login_aptd_rspi'] === true && $session['id_user'] === 17 && $session['level'] === 'users'
+        && $session['akses_menu'] === ['beranda'],
         'identitas dan hak akses sesi dipertahankan');
     $update = json_decode(file_get_contents($root . '/updated.json'), true);
     check($update[2] === 17 && $update[0] === $session['tgl_log'] && $update[1] === $session['jam_log'],

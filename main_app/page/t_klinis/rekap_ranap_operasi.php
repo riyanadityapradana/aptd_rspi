@@ -27,16 +27,6 @@ $roExport = 'page/t_klinis/export_rekap_ranap_operasi.php?' . http_build_query($
 ?>
 <style>
 .ranap-operasi{padding:20px 0 60px;color:#233c55;font-size:1rem}.ranap-operasi .ro-panel{padding:20px;margin-bottom:18px;background:#fff;border:1px solid #d8e3ee;border-radius:8px}.ranap-operasi h1{font-size:1.6rem;font-weight:700;color:#173d67}.ranap-operasi h2{font-size:1.2rem;font-weight:700}.ranap-operasi .ro-filter{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;margin-top:20px}.ranap-operasi .ro-field{flex:1;min-width:160px}.ranap-operasi label{display:block;font-size:.9rem;font-weight:600}.ranap-operasi .form-control{font-size:.95rem;height:40px}.ranap-operasi .ro-actions{display:flex;gap:8px;flex-wrap:wrap}.ranap-operasi .btn{font-size:.9rem;min-height:40px}.ranap-operasi .ro-note{font-size:.9rem;color:#536b84;margin:12px 0 0}.ranap-operasi table{width:100%!important;font-size:.9rem}.ranap-operasi th{background:#eaf2fa;color:#173d67}.ranap-operasi td,.ranap-operasi th{vertical-align:middle;padding:10px}.ranap-operasi .ro-total{font-weight:700;background:#eaf2fa}.ranap-operasi .ro-count{font-weight:700;color:#173d67}.ranap-operasi .ro-table-wrap{overflow-x:auto}.ranap-operasi .ro-procedures{min-width:230px;white-space:normal;overflow-wrap:anywhere}.ranap-operasi .ro-rm{white-space:nowrap}@media(max-width:600px){.ranap-operasi .ro-panel{padding:14px}.ranap-operasi h1{font-size:1.3rem}.ranap-operasi .ro-actions{width:100%}}
-/* Keep DataTables controls separate from the report form's block labels. */
-.ranap-operasi #ro-detail_wrapper > .row:first-child{align-items:center}
-.ranap-operasi #ro-detail_length label{display:inline-flex;align-items:center;gap:.35rem;margin:0}
-.ranap-operasi #ro-detail_filter label{display:inline-flex;align-items:center;gap:.5rem;margin:0}
-.ranap-operasi #ro-detail_filter input{width:230px;max-width:100%;margin-left:0}
-@media(max-width:767px){
-    .ranap-operasi #ro-detail_filter{margin-top:12px;text-align:left}
-    .ranap-operasi #ro-detail_filter label{display:flex;width:100%}
-    .ranap-operasi #ro-detail_filter input{flex:1;min-width:0;width:auto}
-}
 </style>
 <div class="ranap-operasi">
     <section class="ro-panel">
@@ -83,7 +73,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!window.jQuery || !jQuery.fn.DataTable || !document.getElementById('ro-detail')) { return; }
     jQuery('#ro-detail').DataTable({pageLength: 25, order: [], language: {
         emptyTable: 'Tidak ada pasien operasi pada filter ini.', zeroRecords: 'Tidak ada rincian yang sesuai.',
-        search: 'Cari:', lengthMenu: 'Tampilkan _MENU_ rincian', info: 'Menampilkan _START_–_END_ dari _TOTAL_ rincian',
+        search: '', searchPlaceholder: 'Cari dalam tabel...', lengthMenu: 'Tampilkan _MENU_ rincian', info: 'Menampilkan _START_–_END_ dari _TOTAL_ rincian',
         infoEmpty: 'Tidak ada rincian', infoFiltered: '(dari _MAX_ rincian)', paginate: {first: 'Pertama', last: 'Terakhir', next: 'Selanjutnya', previous: 'Sebelumnya'}
     }});
 });

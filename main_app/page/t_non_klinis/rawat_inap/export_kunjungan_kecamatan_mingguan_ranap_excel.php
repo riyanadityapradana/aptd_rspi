@@ -14,8 +14,8 @@ use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 
 $levelLogin = isset($_SESSION['level']) ? $_SESSION['level'] : '';
-$isAdmin = strtolower(trim($levelLogin)) === 'admin' || aptd_has_extra_menu('kunjungan_kecamatan_mingguan_ranap');
-if (!isset($_SESSION['login_aptd_rspi']) || $_SESSION['login_aptd_rspi'] !== true || !$isAdmin) {
+$canExportExcel = aptd_can_access($levelLogin, 'kunjungan_kecamatan_mingguan_ranap');
+if (!isset($_SESSION['login_aptd_rspi']) || $_SESSION['login_aptd_rspi'] !== true || !$canExportExcel) {
     http_response_code(403);
     exit('Anda tidak memiliki hak akses export Excel.');
 }

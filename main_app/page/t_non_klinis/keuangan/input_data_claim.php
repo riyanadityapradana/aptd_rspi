@@ -5,7 +5,7 @@ list($month, $year, $startDate, $endDate) = aptd_keu_ranap_date_filter(false);
 $monthLabels = aptd_month_labels_local();
 $saveMessage = null;
 $levelLogin = isset($_SESSION['level']) ? $_SESSION['level'] : '';
-$canEditClaim = in_array($levelLogin, ['admin', 'rekammedis', 'keuangan'], true);
+$canEditClaim = aptd_has_full_access() || in_array($levelLogin, ['rekammedis', 'keuangan'], true);
 if (isset($_POST['save_claim']) && $_POST['save_claim'] === '1') {
     $claimPage = isset($_POST['claim_page']) ? max(0, (int) $_POST['claim_page']) : 0;
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -203,10 +203,10 @@ $rows = aptd_keu_ranap_fetch_claim_rows($mysqli, $startDate, $endDate);
             var initClaimTable = function() {
                 if (!$.fn.DataTable || !$('#table4').length) { return false; }
                 if (!$.fn.DataTable.isDataTable('#table4')) {
-                    $('#table4').DataTable({
+                    return initDataTable('#table4', {
                         lengthChange: false,
                         paging: true,
-                        pagingType: 'numbers',
+                        pagingType: 'simple_numbers',
                         scrollCollapse: true,
                         ordering: true,
                         info: true,

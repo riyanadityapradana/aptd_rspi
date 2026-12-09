@@ -121,7 +121,13 @@ while ($row = $result->fetch_assoc()) {
     .user-modal .modal-footer{border-top:1px solid #e2e8f0}
     .user-modal .modal-dialog{max-width:620px}
     .user-modal .modal-body{max-height:calc(100vh - 180px);overflow-y:auto}
-    .user-modal .user-extra-access{height:auto;min-height:96px}
+    .user-access-fieldset legend{font-size:14px;font-weight:700;margin:0}
+    .user-access-fieldset label{font-size:13px;display:flex;align-items:flex-start;gap:8px;font-weight:500;margin:0;padding:5px 3px;cursor:pointer}
+    .user-access-fieldset input[type=checkbox]{margin-top:3px;accent-color:#245ba3}
+    .user-access-fieldset .user-access-full{font-weight:700;margin-bottom:6px}
+    .user-access-list{max-height:200px;overflow:auto;border:1px solid #dce5ef;border-radius:6px;padding:9px 11px}
+    .user-access-list strong{display:block;font-size:12px;margin:5px 0;color:#3b5370}
+    .user-access-list [hidden]{display:none!important}
     .user-modal .select2-selection--multiple{min-height:38px;border-color:#cbd8e6;font-size:13px}
     .user-modal .select2-selection__choice{max-width:100%;white-space:normal;overflow-wrap:anywhere}
     .user-modal .select2-search__field{max-width:100%}
@@ -187,7 +193,7 @@ while ($row = $result->fetch_assoc()) {
                         <?php foreach ($users as $index => $user): ?>
                             <?php
                             $isCurrentUser = (int) $user['id_users'] === $currentUserId;
-                            $extraMenus = aptd_decode_extra_menus($user['akses_menu']);
+                            $accountMenus = aptd_account_menus($user['level'], $user['akses_menu']);
                             $levelClass = in_array($user['level'], ['admin', 'moneta', 'direktur', 'keuangan', 'rekammedis', 'pemasaran', 'perawat'], true)
                                 ? 'level-' . $user['level']
                                 : 'level-default';
@@ -205,7 +211,7 @@ while ($row = $result->fetch_assoc()) {
                                         <?php echo htmlspecialchars(aptd_admin_user_level_label($user['level'], $levelLabels), ENT_QUOTES, 'UTF-8'); ?>
                                     </span>
                                 </td>
-                                <td class="user-access-cell"><?php echo $user['level'] === 'admin' ? 'Semua menu' : 'Bawaan level' . (count($extraMenus) ? ' + ' . count($extraMenus) . ' menu' : ''); ?></td>
+                                <td class="user-access-cell"><?php echo $accountMenus === ['*'] ? 'Semua menu' : count($accountMenus) . ' menu'; ?></td>
                                 <td><?php echo htmlspecialchars(aptd_admin_user_last_login($user['tgl_log'], $user['jam_log']), ENT_QUOTES, 'UTF-8'); ?></td>
                                 <td>
                                     <div class="user-actions">
@@ -218,7 +224,7 @@ while ($row = $result->fetch_assoc()) {
                                                 data-username="<?php echo htmlspecialchars($user['username'], ENT_QUOTES, 'UTF-8'); ?>"
                                                 data-jabatan="<?php echo htmlspecialchars($user['jabatan'], ENT_QUOTES, 'UTF-8'); ?>"
                                                 data-level="<?php echo htmlspecialchars($user['level'], ENT_QUOTES, 'UTF-8'); ?>"
-                                                data-menus="<?php echo htmlspecialchars(json_encode($extraMenus), ENT_QUOTES, 'UTF-8'); ?>">
+                                                data-menus="<?php echo htmlspecialchars(json_encode($accountMenus), ENT_QUOTES, 'UTF-8'); ?>">
                                             <span class="glyphicon glyphicon-pencil" aria-hidden="true"></span>
                                             Edit
                                         </button>
@@ -263,7 +269,7 @@ while ($row = $result->fetch_assoc()) {
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <?php aptd_admin_render_access_select('createAccess'); ?>
+                    <?php aptd_admin_render_access_choices('createAccess', ['*']); ?>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Batal</button>
@@ -296,7 +302,7 @@ while ($row = $result->fetch_assoc()) {
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <?php aptd_admin_render_access_select('editAccess'); ?>
+                    <?php aptd_admin_render_access_choices('editAccess'); ?>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Batal</button>
@@ -335,37 +341,49 @@ while ($row = $result->fetch_assoc()) {
         var roleMenus = <?php
             $roleMenus = [];
             foreach ($allowedLevels as $role) {
-                $roleMenus[$role] = [];
-                foreach (aptd_extra_menu_catalog() as $menu => $item) {
-                    if (aptd_role_can_access($role, $menu)) { $roleMenus[$role][] = $menu; }
-                }
+                $roleMenus[$role] = $role === 'admin' ? ['*'] : aptd_level_menu_preset($role);
             }
             echo json_encode($roleMenus, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
         ?>;
-        function updateAccessSummary(prefix) {
-            var level = document.getElementById(prefix + 'Level').value;
-            var select = document.getElementById(prefix + 'Access');
-            var base = roleMenus[level] || [];
-            var extra = Array.prototype.filter.call(select.options, function(option) {
-                return option.selected && base.indexOf(option.value) === -1;
-            }).length;
-            document.getElementById(prefix + 'AccessSummary').textContent = level === 'admin'
-                ? 'Bawaan level: semua menu'
-                : 'Bawaan level: ' + base.length + ' menu | Tambahan: ' + extra + ' menu';
+        function syncAccess(prefix, menus) {
+            var level = document.getElementById(prefix + 'Level');
+            var fieldset = document.getElementById(prefix + 'Access');
+            var options = Array.from(fieldset.querySelectorAll('input[type=checkbox]'));
+            var wildcard = options[0];
+            var admin = level.value === 'admin';
+            if (menus) {
+                options.forEach(function (option) { option.checked = menus.includes(option.value); });
+            }
+            if (admin) { wildcard.checked = true; }
+            wildcard.disabled = admin;
+            var selected = 0;
+            options.slice(1).forEach(function (option) {
+                option.disabled = wildcard.checked;
+                if (option.disabled) { option.checked = false; }
+                if (option.checked) { selected++; }
+            });
+            document.getElementById(prefix + 'AccessSummary').textContent = wildcard.checked ? 'Semua menu' : selected + ' menu dipilih';
         }
-        ['create', 'edit'].forEach(function(prefix) {
-            document.getElementById(prefix + 'Level').addEventListener('change', function() { updateAccessSummary(prefix); });
-            document.getElementById(prefix + 'Access').addEventListener('change', function() { updateAccessSummary(prefix); });
-            updateAccessSummary(prefix);
+        ['create', 'edit'].forEach(function (prefix) {
+            var level = document.getElementById(prefix + 'Level');
+            var fieldset = document.getElementById(prefix + 'Access');
+            var search = document.getElementById(prefix + 'AccessSearch');
+            level.addEventListener('change', function () { syncAccess(prefix, roleMenus[level.value] || []); });
+            fieldset.addEventListener('change', function () { syncAccess(prefix); });
+            search.addEventListener('input', function () {
+                var term = search.value.trim().toLowerCase();
+                fieldset.querySelectorAll('[data-access-group]').forEach(function (group) {
+                    var name = group.querySelector('strong').textContent;
+                    var found = false;
+                    group.querySelectorAll('label').forEach(function (option) {
+                        option.hidden = !(name + ' ' + option.textContent).toLowerCase().includes(term);
+                        found = found || !option.hidden;
+                    });
+                    group.hidden = !found;
+                });
+            });
+            syncAccess(prefix, roleMenus[level.value] || []);
         });
-
-        function setExtraMenus(prefix, menus) {
-            var select = document.getElementById(prefix + 'Access');
-            Array.prototype.forEach.call(select.options, function(option) { option.selected = menus.indexOf(option.value) !== -1; });
-            if (window.jQuery && jQuery.fn.select2) { jQuery(select).trigger('change'); }
-            updateAccessSummary(prefix);
-        }
-
         Array.prototype.forEach.call(document.querySelectorAll('.user-edit-btn'), function(button) {
             button.addEventListener('click', function() {
                 document.getElementById('editUserId').value = button.getAttribute('data-id') || '';
@@ -374,16 +392,13 @@ while ($row = $result->fetch_assoc()) {
                 document.getElementById('editJabatan').value = button.getAttribute('data-jabatan') || '';
                 document.getElementById('editLevel').value = button.getAttribute('data-level') || '';
                 document.getElementById('editPassword').value = '';
-                setExtraMenus('edit', JSON.parse(button.getAttribute('data-menus') || '[]'));
+                var search = document.getElementById('editAccessSearch');
+                search.value = '';
+                search.dispatchEvent(new Event('input'));
+                syncAccess('edit', JSON.parse(button.getAttribute('data-menus') || '[]'));
             });
         });
         document.addEventListener('DOMContentLoaded', function() {
-            if (window.jQuery && jQuery.fn.select2) {
-                jQuery('.user-extra-access').each(function() {
-                    jQuery(this).select2({width: '100%', placeholder: 'Pilih menu tambahan', closeOnSelect: false, dropdownParent: jQuery(this).closest('.modal')});
-                    jQuery(this).on('change', function() { updateAccessSummary(this.id === 'createAccess' ? 'create' : 'edit'); });
-                });
-            }
             var submitted = <?php
                 $submitted = null;
                 if ($error !== '' && in_array(aptd_admin_post_string($_POST, 'action'), ['create', 'update'], true)) {
@@ -403,7 +418,7 @@ while ($row = $result->fetch_assoc()) {
                     document.getElementById(prefix + field).value = submitted[key];
                 });
                 if (prefix === 'edit') { document.getElementById('editUserId').value = submitted.id_users; }
-                setExtraMenus(prefix, submitted.akses_menu);
+                syncAccess(prefix, submitted.akses_menu);
                 jQuery(prefix === 'create' ? '#modalTambahUser' : '#modalEditUser').modal('show');
             }
         });

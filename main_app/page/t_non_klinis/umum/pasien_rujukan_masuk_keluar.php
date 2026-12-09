@@ -138,11 +138,11 @@ $panels = ob_get_clean();
 
 ob_start();
 ?>
-<section class="analytics-grid">
+<section class="analytics-grid referral-detail-grid">
     <div class="analytics-panel">
         <div class="analytics-head"><div><h2 class="analytics-h">Detail Rujukan Masuk</h2><p class="analytics-d">Jumlah rujukan masuk per tanggal dan kategori beserta identitas rujukan.</p></div></div>
         <div class="table-responsive-sm">
-            <table class="table table-sm table-bordered table-hover analytics-table" id="table4" style="width:100%;font-size:12px;">
+            <table class="table table-sm table-bordered table-hover analytics-table" id="table2" style="width:100%;font-size:12px;">
                 <thead class="thead-dark"><tr><th>No</th><th>Tanggal</th><th>Perujuk</th><th>No Rujuk</th><th>KD Penyakit</th><th>Kategori</th><th>Total</th></tr></thead>
                 <tbody>
                 <?php if (empty($masukRows)): ?>

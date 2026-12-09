@@ -37,6 +37,21 @@ $exam=aptd_keu_ralan_calculate_doctor_fee(1000000,array_merge($facts,['has_echo'
 echo_money($exam['jd_pemeriksaan'],50000,'Pemeriksaan biasa tetap memakai tarif tindakan');
 echo_money($exam['jd_prosedur'],0,'Pemeriksaan biasa tanpa JD prosedur');
 
+$cardiologyFacts = array_merge($facts, ['kd_sps' => 'S0015', 'cardiology_exam_fee' => 42000.25]);
+foreach ([[], ['has_injection' => 1], ['has_operation' => 1, 'operation_has_phaco' => 1],
+    ['has_physiotherapy' => 1], ['has_hd' => 1], ['poli_name' => 'Poli Umum']] as $extra) {
+    $fee = aptd_keu_ralan_calculate_doctor_fee(1000000, array_merge($cardiologyFacts, $extra, ['has_echo' => 0]));
+    echo_money($fee['jd_pemeriksaan'], 42000.25, 'S0015 tanpa Echo memakai tarif satu pemeriksaan');
+    echo_money($fee['jd_prosedur'], 0, 'Tindakan non-Echo tidak menjadi JD prosedur S0015');
+    echo_money($fee['jd_hd'], 0, 'Tanpa Echo, JD utama S0015 tetap pemeriksaan');
+}
+$cardiologyEcho = aptd_keu_ralan_calculate_doctor_fee(1000000, $cardiologyFacts);
+echo_money($cardiologyEcho['jd_prosedur'], 150000, 'S0015 dengan Echo memakai tarif tetap yang berlaku');
+echo_money($cardiologyEcho['jd_pemeriksaan'], 0, 'S0015 dengan Echo tidak menambah JD pemeriksaan');
+$cardiologyNoExam = aptd_keu_ralan_calculate_doctor_fee(1000000, array_merge($cardiologyFacts, ['has_echo' => 0, 'cardiology_exam_fee' => null]));
+echo_money($cardiologyNoExam['jd_pemeriksaan'], 0, 'Tanpa pemeriksaan tidak mengambil tarif master');
+echo_check(strpos($cardiologyNoExam['jd_rule'], 'tidak ditemukan') !== false, 'Keterangan jika pemeriksaan tidak ditemukan');
+
 class EchoFixtureResult extends mysqli_result {
     private $items;
     public function __construct(array $items=[]) { $this->items=$items; }
@@ -67,7 +82,7 @@ class EchoFixtureConnection extends mysqli {
             foreach($definition['columns']as$column=>$sql) { $rows[]=['Field'=>$column,'Key'=>$column==='no_rawat'?'PRI':'','Type'=>$column==='calc_biaya_echo'?'decimal(16,2)':'','Null'=>'YES','Default'=>null]; }
             return new EchoFixtureResult($rows);
         }
-        if(preg_match('/^\s*SELECT (treatments|echo_transactions)\.no_rawat/',$query)) {
+        if(preg_match('/^\s*SELECT (treatments|echo_transactions|t)\.no_rawat/',$query)) {
             if(!$this->native) { throw new LogicException('SQL fixtures require --fixtures'); }
             return $this->native->query($query);
         }
@@ -89,10 +104,12 @@ $native=null; $created=[];
 try {
     if(in_array('--fixtures',$argv,true)) {
         require __DIR__.'/../config/koneksi.php';$native=$mysqli;
+        $doctorFields = ', kd_dokter VARCHAR(20), tgl_perawatan DATE, jam_rawat TIME, tarif_tindakandr DECIMAL(16,2)';
         $definitions=[
-            'rawat_jl_dr'=>'no_rawat VARCHAR(20), kd_jenis_prw VARCHAR(20), bhp DECIMAL(16,2) DEFAULT 0',
+            'reg_periksa'=>'no_rawat VARCHAR(20) PRIMARY KEY, kd_dokter VARCHAR(20)',
+            'rawat_jl_dr'=>'no_rawat VARCHAR(20), kd_jenis_prw VARCHAR(20), bhp DECIMAL(16,2) DEFAULT 0' . $doctorFields,
             'rawat_jl_pr'=>'no_rawat VARCHAR(20), kd_jenis_prw VARCHAR(20), bhp DECIMAL(16,2) DEFAULT 0',
-            'rawat_jl_drpr'=>'no_rawat VARCHAR(20), kd_jenis_prw VARCHAR(20), bhp DECIMAL(16,2) DEFAULT 0',
+            'rawat_jl_drpr'=>'no_rawat VARCHAR(20), kd_jenis_prw VARCHAR(20), bhp DECIMAL(16,2) DEFAULT 0' . $doctorFields,
             'jns_perawatan'=>'kd_jenis_prw VARCHAR(20) PRIMARY KEY,nm_perawatan VARCHAR(100),tarif_tindakandr DECIMAL(16,2) DEFAULT 0,bhp DECIMAL(16,2) DEFAULT 0,total_byrdrpr DECIMAL(16,2) DEFAULT 0,material DECIMAL(16,2) DEFAULT 0',
         ];
         foreach($definitions as$table=>$columns) { $native->query("CREATE TEMPORARY TABLE `$table` ($columns) ENGINE=InnoDB");$created[]=$table; }
@@ -118,9 +135,47 @@ try {
         echo_money($byId['GENERAL']['jd_prosedur'],0,'Prioritas Poli Umum pada query');
         echo_money($byId['EMPTY']['jd_prosedur'],0,'Tidak ada tindakan tetap nol');
         $row=$byId['ECHO-DR'];
+
+        $native->query("INSERT INTO jns_perawatan(kd_jenis_prw,nm_perawatan,tarif_tindakandr)
+            VALUES ('CARD-EXAM','PEMERIKSAAN Jantung',99000)");
+        $native->query("INSERT INTO reg_periksa VALUES ('CARD-FIRST','D-CARD'),('CARD-DR','D-CARD'),('CARD-ZERO','D-CARD'),
+            ('CARD-NONE','D-CARD'),('CARD-ECHO','D-CARD'),('OUTSIDE','D-CARD')");
+        $native->query("INSERT INTO rawat_jl_dr (no_rawat,kd_jenis_prw,kd_dokter,tgl_perawatan,jam_rawat,tarif_tindakandr)
+            VALUES ('CARD-FIRST','CARD-EXAM','D-OTHER','2026-12-01','07:00:00',79000),
+                   ('CARD-FIRST','CARD-EXAM','D-CARD','2026-12-01','09:00:00',59000),
+                   ('CARD-FIRST','OTHER','D-CARD','2026-12-01','06:00:00',90000),
+                   ('CARD-DR','CARD-EXAM','D-CARD','2026-12-01','07:00:00',36000),
+                   ('CARD-ZERO','CARD-EXAM','D-CARD','2026-12-01','07:00:00',0),
+                   ('CARD-ZERO','CARD-EXAM','D-CARD','2026-12-01','09:00:00',85000),
+                   ('CARD-ECHO','CARD-EXAM','D-CARD','2026-12-01','08:00:00',42000),
+                   ('OUTSIDE','CARD-EXAM','D-CARD','2026-12-01','08:00:00',57000)");
+        $native->query("INSERT INTO rawat_jl_drpr (no_rawat,kd_jenis_prw,kd_dokter,tgl_perawatan,jam_rawat,tarif_tindakandr)
+            VALUES ('CARD-FIRST','CARD-EXAM','D-CARD','2026-12-01','08:00:00',42000.25),
+                   ('CARD-DR','CARD-EXAM','D-CARD','2026-12-01','07:00:00',65000)");
+        $native->query("INSERT INTO rawat_jl_pr (no_rawat,kd_jenis_prw) VALUES ('CARD-NONE','CARD-EXAM'),('CARD-ECHO','E2')");
+
+        $cardCases = ['CARD-FIRST' => 42000.25, 'CARD-DR' => 36000, 'CARD-ZERO' => 0, 'CARD-NONE' => 0];
+        $cardRows = [];
+        foreach (array_merge(array_keys($cardCases), ['CARD-ECHO']) as $id) {
+            $cardRows[] = array_merge(echo_row($id), [
+                'kd_sps' => 'S0015',
+                'nm_sps' => $id === 'CARD-DR' ? '' : 'Jantung',
+            ]);
+        }
+        aptd_keu_ralan_apply_doctor_fees($db, $cardRows);
+        $cardRows = array_column($cardRows, null, 'no_rawat');
+        foreach ($cardCases as $id => $expected) {
+            echo_money($cardRows[$id]['jd_pemeriksaan'], $expected, 'Tarif transaksi pemeriksaan: ' . $id);
+            echo_money($cardRows[$id]['jd_prosedur'], 0, 'JD prosedur nol: ' . $id);
+        }
+        echo_money($cardRows['CARD-ECHO']['jd_prosedur'], 150000, 'Echo petugas tetap terdeteksi pada S0015');
+        $cardRow = $cardRows['CARD-FIRST'];
     } else {
         $db=new EchoFixtureConnection();$row=array_merge(echo_row(),aptd_keu_ralan_calculate_doctor_fee(1000000,$facts));
         $row['total']=aptd_keu_ralan_expense_total($row);$row['margin']=$row['claim_used']-$row['total'];
+        $cardRow = array_merge(echo_row('CARD-FIRST'), aptd_keu_ralan_calculate_doctor_fee(1000000, array_merge($cardiologyFacts, ['has_echo' => 0])));
+        $cardRow['total'] = aptd_keu_ralan_expense_total($cardRow);
+        $cardRow['margin'] = $cardRow['claim_used'] - $cardRow['total'];
     }
     // Save an old amount first, then verify Hitung Ulang replaces it through the same upsert.
     foreach([400000,150000]as$fee) {
@@ -139,18 +194,32 @@ try {
     $summary=aptd_keu_ralan_summary([$row]);
     echo_money($summary['total_jasa_dokter'],150000,'Ringkasan JD mencakup tarif Echo');
     echo_money($summary['total_margin'],690000,'Ringkasan margin sesuai tarif Echo');
+    $oldCard = array_merge($cardRow, ['jd_pemeriksaan' => 0, 'jd_prosedur' => 400000, 'total' => 560000, 'margin' => 440000]);
+    echo_check(aptd_keu_ralan_store_calculation($db, $oldCard, 'fixture')['success'], 'Simpan snapshot lama S0015');
+    echo_check(aptd_keu_ralan_store_calculation($db, $cardRow, 'fixture')['success'], 'Hitung Ulang S0015 tersimpan');
+    $storedCard = $native
+        ? $native->query("SELECT * FROM lap_keuangan_bpjs_ralan WHERE no_rawat='CARD-FIRST'")->fetch_assoc()
+        : $db->cache['CARD-FIRST'];
+    echo_money($storedCard['calc_jd_pemeriksaan'], 42000.25, 'Snapshot JD pemeriksaan S0015');
+    echo_money($storedCard['calc_jd_prosedur'], 0, 'Snapshot prosedur lama ditimpa');
+    echo_money($storedCard['calc_total'], 202000.25, 'Total biaya S0015');
+    echo_money($storedCard['calc_margin'], 797999.75, 'Margin S0015');
     if(!class_exists('ZipArchive')) { throw new RuntimeException('Jalankan PHP CLI dengan -d extension=zip untuk verifikasi XLSX.'); }
     $ref=new ReflectionFunction('aptd_keu_ralan_build_xlsx');$source=file($ref->getFileName());$body=implode('',array_slice($source,$ref->getStartLine()-1,$ref->getEndLine()-$ref->getStartLine()+1));
     preg_match_all('/\$row\[\x27([^\x27]+)\x27\]/',$body,$fields);
     $row=array_merge(array_fill_keys(array_unique($fields[1]),''),$row,['claim_selected_raw'=>0,'claim_selected_source'=>'','stored_claim_history'=>0,'stored_claim_history_no_rawat'=>'','claim_history_no_rawat'=>'','no_rkm_medis'=>'000001','nm_pasien'=>'Pasien Uji','nm_dokter'=>'Dokter Uji','tgl_registrasi'=>'2026-12-01','has_hitung'=>1]);
-    $xlsx=aptd_keu_ralan_build_xlsx([$row],'2026-12-01','2026-12-01','Poli Jantung');$path=tempnam(sys_get_temp_dir(),'echo-');
+    $cardRow = array_merge($row, $cardRow);
+    $xlsx=aptd_keu_ralan_build_xlsx([$row, $cardRow],'2026-12-01','2026-12-01','Poli Jantung');$path=tempnam(sys_get_temp_dir(),'echo-');
     try {
         file_put_contents($path,$xlsx);$zip=new ZipArchive();echo_check($zip->open($path)===true,'XLSX valid');$xml=$zip->getFromName('xl/worksheets/sheet1.xml');$zip->close();
         $doc=new DOMDocument();echo_check($doc->loadXML($xml),'XML worksheet valid');$xpath=new DOMXPath($doc);$xpath->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
         foreach(['Q6'=>150000,'AN6'=>0,'AO6'=>310000,'AP6'=>690000]as$cell=>$expected) { echo_money($xpath->evaluate('string(//s:c[@r="'.$cell.'"]/s:v)'),$expected,'Nilai Excel '.$cell); }
+        foreach (['P7' => 42000.25, 'Q7' => 0, 'AO7' => 202000.25, 'AP7' => 797999.75] as $cell => $expected) {
+            echo_money($xpath->evaluate('string(//s:c[@r="' . $cell . '"]/s:v)'), $expected, 'Nilai Excel S0015 ' . $cell);
+        }
     }finally{unlink($path);}
 }finally {
     if($native){foreach(array_reverse($created)as$table){$native->query("DROP TEMPORARY TABLE `$table`");}}
     restore_error_handler();
 }
-echo 'PASS '.$checks.' pemeriksaan AR-194; '.($native?'SQL dan cache memakai temporary tables saja.':'offline, tanpa koneksi database.').PHP_EOL;
+echo 'PASS '.$checks.' pemeriksaan AR-194/AR-200; '.($native?'SQL dan cache memakai temporary tables saja.':'offline, tanpa koneksi database.').PHP_EOL;

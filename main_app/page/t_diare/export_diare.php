@@ -27,7 +27,7 @@ if (ob_get_length()) ob_end_clean();
 error_reporting(E_ALL);
 ini_set('display_errors', 1);
 // Include database connection
-require_once('../../../config/koneksi.php');
+require_once __DIR__ . '/../../../config/koneksi.php';
 
 // Get filter values from POST
 $filter_status = isset($_POST['status']) ? trim($_POST['status']) : 'all';

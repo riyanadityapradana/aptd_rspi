@@ -12,7 +12,7 @@ $rows = $report['rows'];
 $totals = $report['totals'];
 $weekColumnCount = count($weeks) * count($paymentLabels);
 $levelLogin = isset($_SESSION['level']) ? $_SESSION['level'] : '';
-$isAdmin = strtolower(trim($levelLogin)) === 'admin' || aptd_has_extra_menu('kunjungan_kecamatan_mingguan_ranap');
+$canExportExcel = aptd_can_access($levelLogin, 'kunjungan_kecamatan_mingguan_ranap');
 $exportExcelAction = 'page/t_non_klinis/rawat_inap/export_kunjungan_kecamatan_mingguan_ranap_excel.php';
 $exportPdfAction = 'page/t_non_klinis/rawat_inap/export_kunjungan_kecamatan_mingguan_ranap_pdf.php';
 ?>
@@ -30,7 +30,7 @@ $exportPdfAction = 'page/t_non_klinis/rawat_inap/export_kunjungan_kecamatan_ming
                 <input type="month" name="bulan" id="bulan" class="form-control form-control-sm" value="<?php echo aptd_kec_mingguan_h($selectedMonth); ?>">
             </div>
             <button type="submit" class="btn btn-primary btn-sm px-4">Tampilkan Data</button>
-            <?php if ($isAdmin): ?>
+            <?php if ($canExportExcel): ?>
                 <button type="button" class="btn btn-success btn-sm px-4" id="btnExportKecMingguanRanapExcel">Export Excel</button>
             <?php endif; ?>
             <button type="button" class="btn btn-danger btn-sm px-4" id="btnExportKecMingguanRanapPdf">Export PDF</button>
