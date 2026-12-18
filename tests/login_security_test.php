@@ -13,7 +13,7 @@ mkdir($root . '/storage/login-security', 0777, true);
 foreach (['login.php', 'proses_login.php', 'login_security.php', 'captcha.php'] as $file) {
     copy(__DIR__ . '/../login/' . $file, $root . '/login/' . $file);
 }
-foreach (['akses.php', 'menu.php', 'user_access.php'] as $file) {
+foreach (['akses.php', 'menu.php', 'user_access.php', 'user_status.php'] as $file) {
     copy(__DIR__ . '/../config/' . $file, $root . '/config/' . $file);
 }
 
@@ -25,6 +25,7 @@ class FixtureResult {
     private $user;
     public function __construct($user) { $this->user = $user; }
     public function fetch_assoc() { return $this->user; }
+    public function free() {}
 }
 class FixtureStatement {
     private $sql;
@@ -40,7 +41,9 @@ class FixtureStatement {
         if (strpos($this->sql, 'SELECT level, akses_menu') === 0) {
             return new FixtureResult($this->params[0] === 17 ? ['level' => 'users', 'akses_menu' => '["beranda"]'] : null);
         }
-        $valid = $this->params[0] === 'demo' && $this->params[1] === md5('correct-password');
+        $active = $this->params[0] === 'demo';
+        $valid = ($active || ($this->params[0] === 'inactive' && strpos($this->sql, 'is_aktif = 1') === false))
+            && $this->params[1] === md5('correct-password');
         return new FixtureResult($valid ? ['id_users' => 17, 'nama_lengkap' => 'Uji Login',
             'username' => 'demo', 'jabatan' => 'Staf', 'level' => 'users', 'akses_menu' => '["beranda"]'] : null);
     }
@@ -48,6 +51,12 @@ class FixtureStatement {
 }
 class FixtureConnection {
     public function prepare($sql) { return new FixtureStatement($sql); }
+    public function query($sql) {
+        if ($sql === "SHOW COLUMNS FROM tb_users WHERE Field = 'is_aktif'") {
+            return new FixtureResult(['Field' => 'is_aktif']);
+        }
+        throw new LogicException('Query di luar fixture login.');
+    }
 }
 $mysqli = new FixtureConnection();
 PHP
@@ -228,6 +237,15 @@ try {
         'login berhasil tetap memperbarui tanggal dan jam login');
     check(store()->query('SELECT COUNT(*) FROM login_attempts')->fetchColumn() == 0 && !isset($session['login_captchas'], $session['login_csrf']),
         'login berhasil menghapus jeda dan challenge');
+    resetWait();
+    $inactiveCookie = '';
+    $inactiveLogin = array_merge(form($inactiveCookie), ['username' => 'inactive']);
+    $inactive = request($inactiveCookie, '/login/proses_login.php', $inactiveLogin);
+    $inactiveSession = json_decode(request($inactiveCookie, '/fixture.php')['body'], true);
+    check($inactive['status'] === 303 && empty($inactiveSession['login_aptd_rspi']) && databaseOpens() === 3,
+        'Kredensial benar pada akun nonaktif tetap ditolak');
+    check(file_get_contents($root . '/updated.json') === json_encode($update), 'Login akun nonaktif tidak mencatat waktu login');
+    resetWait();
 
     // Proses PHP berbeda mensimulasikan worker/sesi yang mencoba bersamaan.
     $workers = [];
@@ -257,7 +275,7 @@ try {
     $unavailable = request($anotherCookie, '/login/login.php');
     $rejected = request($anotherCookie, '/login/proses_login.php', $another);
     check(strpos($unavailable['body'], 'Pengamanan login sedang tidak tersedia') !== false
-        && strpos($unavailable['body'], 'id="loginButton" disabled') !== false && $rejected['status'] === 303 && databaseOpens() === 2,
+        && strpos($unavailable['body'], 'id="loginButton" disabled') !== false && $rejected['status'] === 303 && databaseOpens() === 3,
         'penyimpanan rusak menolak login dengan pesan umum');
     rename($root . '/storage/unavailable', $root . '/storage/login-security');
     echo 'Selesai: ' . $checks . ' pemeriksaan lulus. Database asli tidak diakses.' . PHP_EOL;

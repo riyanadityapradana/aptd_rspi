@@ -5,6 +5,37 @@ function aptd_admin_post_string(array $source, $key)
     return isset($source[$key]) && is_string($source[$key]) ? trim($source[$key]) : '';
 }
 
+function aptd_admin_search_active_employees(mysqli $connection, $name)
+{
+    if (!is_string($name) || !mb_check_encoding($name, 'UTF-8')) {
+        return [];
+    }
+    $name = trim($name);
+    $length = mb_strlen($name, 'UTF-8');
+    if ($length < 3 || $length > 50) {
+        return [];
+    }
+
+    $pattern = '%' . strtr($name, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+    $statement = $connection->prepare(
+        "SELECT nama, nik, jbtn
+         FROM pegawai
+         WHERE stts_aktif = 'AKTIF' AND nama LIKE ? ESCAPE '!'
+         ORDER BY nama, nik
+         LIMIT 12"
+    );
+    if (!$statement) {
+        throw new RuntimeException('Pencarian pegawai tidak dapat dipersiapkan.');
+    }
+    try {
+        $statement->bind_param('s', $pattern);
+        $statement->execute();
+        return $statement->get_result()->fetch_all(MYSQLI_ASSOC);
+    } finally {
+        $statement->close();
+    }
+}
+
 function aptd_admin_write_user(mysqli $connection, array $source, $currentUserId, array $allowedLevels)
 {
     if (empty($_SESSION['login_aptd_rspi']) || $_SESSION['login_aptd_rspi'] !== true
@@ -16,9 +47,10 @@ function aptd_admin_write_user(mysqli $connection, array $source, $currentUserId
         throw new InvalidArgumentException('Sesi formulir tidak valid. Muat ulang halaman.');
     }
     $action = aptd_admin_post_string($source, 'action');
+    $isStatusChange = $action === 'set_status';
     $idText = aptd_admin_post_string($source, 'id_users');
     $id = ctype_digit($idText) ? (int) $idText : 0;
-    if (!in_array($action, ['create', 'update', 'delete'], true) || ($action !== 'create' && $id <= 0)) {
+    if (!in_array($action, ['create', 'update', 'delete', 'set_status'], true) || ($action !== 'create' && $id <= 0)) {
         throw new InvalidArgumentException('User atau tindakan tidak valid.');
     }
     $nama = aptd_admin_post_string($source, 'nama_lengkap');
@@ -27,7 +59,7 @@ function aptd_admin_write_user(mysqli $connection, array $source, $currentUserId
     $jabatan = aptd_admin_post_string($source, 'jabatan');
     $level = aptd_admin_post_string($source, 'level');
     $menus = [];
-    if ($action !== 'delete') {
+    if ($action === 'create' || $action === 'update') {
         if ($nama === '' || $jabatan === '' || strlen($username) < 4 || !in_array($level, $allowedLevels, true)) {
             throw new InvalidArgumentException('Nama, jabatan, username minimal 4 karakter, dan level yang valid wajib diisi.');
         }
@@ -42,16 +74,37 @@ function aptd_admin_write_user(mysqli $connection, array $source, $currentUserId
             $menus = ['*'];
         }
     }
-    if ($id === (int) $currentUserId && ($action === 'delete' || !aptd_menu_access_is_full($level, $menus))) {
+    if ($isStatusChange) {
+        $newStatus = aptd_admin_post_string($source, 'is_aktif');
+        $actorId = (int) ($_SESSION['id_user'] ?? $_SESSION['id_users'] ?? 0);
+        if (($_SESSION['level'] ?? '') !== 'admin') {
+            throw new InvalidArgumentException('Hanya admin yang dapat mengubah status akun.');
+        }
+        if (!in_array($newStatus, ['0', '1'], true)) {
+            throw new InvalidArgumentException('Status akun tidak valid.');
+        }
+        if ($id === $actorId && $newStatus === '0') {
+            throw new InvalidArgumentException('Akun yang sedang digunakan tidak boleh dinonaktifkan.');
+        }
+    } elseif ($id === (int) $currentUserId && ($action === 'delete' || !aptd_menu_access_is_full($level, $menus))) {
         throw new InvalidArgumentException('Akun yang sedang digunakan tidak boleh dihapus atau kehilangan akses penuh.');
     }
     $accessJson = json_encode($menus, JSON_THROW_ON_ERROR);
+    $hasStatus = aptd_user_has_active_status($connection);
+    if ($isStatusChange && !$hasStatus) {
+        throw new InvalidArgumentException('Fitur status akun belum tersedia.');
+    }
     $connection->begin_transaction();
     try {
-        // Kunci admin dengan urutan tetap agar dua perubahan tidak menghapus admin terakhir.
-        $admins = $connection->query("SELECT id_users FROM tb_users WHERE level = 'admin' ORDER BY id_users FOR UPDATE")->fetch_all(MYSQLI_ASSOC);
+        // Kunci admin dalam urutan tetap untuk perubahan yang dapat mencabut akses admin.
+        $activeAdmins = $hasStatus ? ' AND is_aktif = 1' : '';
+        $admins = $connection->query("SELECT id_users FROM tb_users WHERE level = 'admin'$activeAdmins ORDER BY id_users FOR UPDATE")->fetch_all(MYSQLI_ASSOC);
+        if ($isStatusChange && !in_array($actorId, array_map('intval', array_column($admins, 'id_users')), true)) {
+            throw new InvalidArgumentException('Akun admin sudah tidak aktif atau hak aksesnya berubah.');
+        }
         if ($action !== 'create') {
-            $statement = $connection->prepare('SELECT level FROM tb_users WHERE id_users = ? FOR UPDATE');
+            $statusColumn = $hasStatus ? 'is_aktif' : '1';
+            $statement = $connection->prepare("SELECT level, $statusColumn AS is_aktif FROM tb_users WHERE id_users = ? FOR UPDATE");
             $statement->bind_param('i', $id);
             $statement->execute();
             $existing = $statement->get_result()->fetch_assoc();
@@ -59,11 +112,21 @@ function aptd_admin_write_user(mysqli $connection, array $source, $currentUserId
             if (!$existing) {
                 throw new InvalidArgumentException('User tidak ditemukan.');
             }
-            if ($existing['level'] === 'admin' && count($admins) <= 1 && ($action === 'delete' || $level !== 'admin')) {
-                throw new InvalidArgumentException('Minimal satu akun admin harus tetap tersedia.');
+            $removesAdmin = $action === 'delete' || ($action === 'update' && $level !== 'admin')
+                || ($isStatusChange && $newStatus === '0');
+            if ($existing['level'] === 'admin' && (int) $existing['is_aktif'] === 1 && $removesAdmin && count($admins) <= 1) {
+                throw new InvalidArgumentException('Minimal satu akun admin aktif harus tetap tersedia.');
             }
         }
-        if ($action === 'delete') {
+        if ($isStatusChange) {
+            $previousStatus = $existing['is_aktif'];
+            if ((string) $previousStatus === $newStatus) {
+                $connection->commit();
+                return $newStatus === '1' ? 'Akun sudah aktif.' : 'Akun sudah nonaktif.';
+            }
+            $statement = $connection->prepare('UPDATE tb_users SET is_aktif = ? WHERE id_users = ?');
+            $statement->bind_param('ii', $newStatus, $id);
+        } elseif ($action === 'delete') {
             $statement = $connection->prepare('DELETE FROM tb_users WHERE id_users = ?');
             $statement->bind_param('i', $id);
         } else {
@@ -80,7 +143,9 @@ function aptd_admin_write_user(mysqli $connection, array $source, $currentUserId
                 $hash = md5($password);
                 $date = date('Y-m-d H:i:s');
                 $time = date('H:i:s');
-                $statement = $connection->prepare('INSERT INTO tb_users (nama_lengkap, username, password, jabatan, level, tgl_log, jam_log, akses_menu) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+                $statusColumn = $hasStatus ? ', is_aktif' : '';
+                $statusValue = $hasStatus ? ', 1' : '';
+                $statement = $connection->prepare("INSERT INTO tb_users (nama_lengkap, username, password, jabatan, level, tgl_log, jam_log, akses_menu$statusColumn) VALUES (?, ?, ?, ?, ?, ?, ?, ?$statusValue)");
                 $statement->bind_param('ssssssss', $nama, $username, $hash, $jabatan, $level, $date, $time, $accessJson);
             } elseif ($password !== '') {
                 $hash = md5($password);
@@ -97,6 +162,11 @@ function aptd_admin_write_user(mysqli $connection, array $source, $currentUserId
     } catch (Throwable $exception) {
         $connection->rollback();
         throw $exception;
+    }
+    if ($isStatusChange) {
+        error_log(sprintf('APTD perubahan status akun: admin_id=%d user_id=%d is_aktif_lama=%s is_aktif_baru=%s',
+            $actorId, $id, $previousStatus ?? 'NULL', $newStatus));
+        return $newStatus === '1' ? 'Akun berhasil diaktifkan.' : 'Akun berhasil dinonaktifkan.';
     }
     aptd_access_current_user(true);
     return $action === 'create' ? 'User baru dan akses berhasil ditambahkan.'

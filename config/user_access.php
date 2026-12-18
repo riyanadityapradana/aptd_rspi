@@ -156,7 +156,8 @@ function aptd_access_current_user($refresh = false)
     $loadedId = $id;
     $user = ['valid' => false, 'level' => '', 'menus' => []];
     try {
-        $statement = $mysqli->prepare('SELECT level, akses_menu FROM tb_users WHERE id_users = ? LIMIT 1');
+        $activeCondition = aptd_user_has_active_status($mysqli) ? ' AND is_aktif = 1' : '';
+        $statement = $mysqli->prepare('SELECT level, akses_menu FROM tb_users WHERE id_users = ?' . $activeCondition . ' LIMIT 1');
         $statement->bind_param('i', $id);
         $statement->execute();
         $row = $statement->get_result()->fetch_assoc();
@@ -216,6 +217,7 @@ function aptd_direct_report_pages($relative, array $request)
         return isset($codeModes[$mode]) ? [$codeModes[$mode]] : [];
     }
     $extraFiles = [
+        'page/t_non_klinis/vaksinasi/update_nik.php' => 'data_vaksinasi_haji',
         'page/t_kunjungan/rawat_inap/evaluasi_task4_bpjs_api.php' => 'evaluasi_task4_bpjs',
         'page/t_kunjungan/rawat_inap/evaluasi_task4_terawal_bpjs_api.php' => 'evaluasi_task4_terawal_bpjs',
         'page/t_kunjungan/rawat_jalan/indikator_waktu_tunggu_poli_task_2_5_api.php' => 'indikator_waktu_tunggu_poli_task_2_5',

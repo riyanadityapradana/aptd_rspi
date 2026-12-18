@@ -120,6 +120,7 @@ $menuAdmin = [
 
 $menuInput = [
     [
+        ['page' => 'cuti_dashboard', 'label' => 'Dashboard Pengajuan Cuti'],
         ['page' => 'input_data_claim', 'label' => 'Input Data Claim'],
         ['page' => 'diagnosa_awal_sementara_ranap', 'label' => 'Input Diagnosa Awal'],
     ],

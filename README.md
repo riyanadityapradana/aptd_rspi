@@ -1,5 +1,7 @@
 # APTD RSPI - Panduan Pengembangan
 
+Panduan modul **Input Data → Dashboard Pengajuan Cuti**, konfigurasi dua database, migrasi, dan aturan verifikasi tersedia di [docs/dashboard-pengajuan-cuti.md](docs/dashboard-pengajuan-cuti.md).
+
 ## Gambaran singkat alur aplikasi
 
 Aplikasi ini memakai alur sederhana seperti berikut:

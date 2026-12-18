@@ -75,8 +75,8 @@ function aptd_vh_build_pdf(array $report, array $filters, array $paymentOptions,
     }
     $html .= implode(' | ', $parts) . '</p>';
     $headers = [
-        ['No.', 8], ['No. Rawat', 37], ['Tanggal Registrasi', 25], ['Jam', 18], ['No. RM', 22],
-        ['Nama Pasien', 53], ['Poliklinik', 45], ['Jenis Bayar', 35], ['Status Bayar', 30],
+        ['No.', 8], ['No. Rawat', 31], ['Tanggal Registrasi', 22], ['Jam', 16], ['No. RM', 18],
+        ['Nama Pasien', 40], ['NIK', 35], ['Tanggal Lahir', 22], ['Poliklinik', 34], ['Jenis Bayar', 27], ['Status Bayar', 20],
     ];
     $html .= '<table border="1" cellpadding="4" cellspacing="0" style="font-size:7.5pt"><thead><tr style="background-color:#edf1f4;font-weight:bold">';
     foreach ($headers as $header) {
@@ -86,7 +86,8 @@ function aptd_vh_build_pdf(array $report, array $filters, array $paymentOptions,
     foreach ($report['rows'] as $index => $row) {
         $cells = [
             $index + 1, $row['no_rawat'], $row['tgl_registrasi'], $row['jam_reg'], $row['no_rkm_medis'],
-            $row['nm_pasien'], $row['nm_poli'] . ' (' . $row['kd_poli'] . ')',
+            $row['nm_pasien'], trim((string) $row['nik']) !== '' ? $row['nik'] : '-', aptd_vh_birth_date($row['tgl_lahir']),
+            $row['nm_poli'] . ' (' . $row['kd_poli'] . ')',
             $row['jenis_bayar'] . ' (' . $row['kd_pj'] . ')', $row['status_bayar'],
         ];
         $html .= '<tr nobr="true">';
@@ -96,7 +97,7 @@ function aptd_vh_build_pdf(array $report, array $filters, array $paymentOptions,
         $html .= '</tr>';
     }
     if (empty($report['rows'])) {
-        $html .= '<tr><td colspan="9" align="center">Tidak ada data vaksinasi haji pada filter ini.</td></tr>';
+        $html .= '<tr><td colspan="11" align="center">Tidak ada data vaksinasi haji pada filter ini.</td></tr>';
     }
     $html .= '</tbody></table><p><b>Total laporan: ' . number_format($report['total_kunjungan'], 0, ',', '.')
         . ' kunjungan; ' . number_format($report['total_pasien'], 0, ',', '.') . ' pasien unik.</b></p>';

@@ -36,10 +36,15 @@ foreach ([
 }
 foreach (array_keys(aptd_get_access_map()) as $role) {
     foreach (['data_vaksinasi_haji', 'export_vaksinasi_haji_pdf'] as $page) {
-        vh_check(aptd_can_access($role, $page) === in_array($role, ['admin', 'keuangan', 'moneta'], true), 'Akses ' . $role . '/' . $page);
+        vh_check(aptd_role_can_access($role, $page) === in_array($role, ['admin', 'keuangan', 'moneta'], true), 'Preset akses ' . $role . '/' . $page);
     }
 }
 vh_check(aptd_vh_h('<>&"') === '&lt;&gt;&amp;&quot;', 'Escape HTML');
+vh_check(aptd_vh_birth_date('1985-02-19') === '19-02-1985', 'Tanggal lahir format DD-MM-YYYY');
+vh_check(aptd_vh_birth_date('2000-02-29') === '29-02-2000', 'Tanggal lahir tahun kabisat');
+foreach ([null, '', '0000-00-00', '1985-02-30'] as $emptyBirthDate) {
+    vh_check(aptd_vh_birth_date($emptyBirthDate) === '-', 'Tanggal lahir kosong/tidak valid memakai tanda strip');
+}
 
 require_once $root . '/main_app/page/t_non_klinis/vaksinasi/vaksinasi_haji_pdf.php';
 $report = aptd_vh_empty_report();
@@ -48,6 +53,7 @@ for ($i = 0; $i < 120; $i++) {
     $report['rows'][] = [
         'no_rawat' => '2026/10/23/' . sprintf('%06d', $i), 'tgl_registrasi' => '2026-10-23', 'jam_reg' => '10:00:00',
         'no_rkm_medis' => sprintf('%06d', $i % 100),
+        'nik' => $i === 1 ? null : '0123456789012345', 'tgl_lahir' => $i === 1 ? '0000-00-00' : '1985-02-19',
         'nm_pasien' => ($i === 0 ? json_decode('"NAMA UJI \u00c9 < & > "') : 'PASIEN UJI ') . $i . ' NAMA PANJANG UNTUK PEMERIKSAAN PEMBUNGKUSAN TEKS',
         'kd_poli' => 'U0053', 'nm_poli' => 'VAKSINASI INTERNASIONAL', 'kd_pj' => $payment,
         'jenis_bayar' => $payment === 'A09' ? 'UMUM' : 'Pancar Tour', 'status_bayar' => 'Sudah Bayar',
@@ -94,8 +100,18 @@ if (in_array('--live', $argv, true)) {
             vh_check($actual['total_kunjungan'] === $total, 'Total sesuai query sumber independen');
             vh_check(array_sum($actual['per_bayar']) === $total, 'Subtotal menjumlah ke total laporan');
             $records = [];
+            $identities = $mysqli->prepare('SELECT no_ktp, tgl_lahir FROM pasien WHERE no_rkm_medis = ?');
+            $checkedIdentities = [];
             $previous = null;
             foreach ($actual['rows'] as $row) {
+                vh_check(array_key_exists('nik', $row) && array_key_exists('tgl_lahir', $row), 'NIK dan tanggal lahir tersedia di hasil query');
+                if (count($checkedIdentities) < 5 && !isset($checkedIdentities[$row['no_rkm_medis']])) {
+                    $identities->bind_param('s', $row['no_rkm_medis']);
+                    $identities->execute();
+                    $identity = $identities->get_result()->fetch_assoc();
+                    vh_check($identity !== null && $row['nik'] === $identity['no_ktp'] && $row['tgl_lahir'] === $identity['tgl_lahir'], 'Identitas sesuai tabel pasien tanpa konversi NIK ke angka');
+                    $checkedIdentities[$row['no_rkm_medis']] = true;
+                }
                 vh_check($row['tgl_registrasi'] >= $period[0] && $row['tgl_registrasi'] <= $period[1], 'Batas tanggal inklusif');
                 vh_check(strtoupper(trim($row['kd_poli'])) === 'U0053' && $row['status_bayar'] === 'Sudah Bayar' && in_array(strtoupper(trim($row['kd_pj'])), ['A09', 'A96'], true), 'Kontrak poli/status/penjamin');
                 vh_check($payment === '' || strtoupper(trim($row['kd_pj'])) === $payment, 'Filter jenis bayar');
@@ -104,6 +120,7 @@ if (in_array('--live', $argv, true)) {
                 $previous = $sortKey;
                 $records[$row['no_rkm_medis']] = true;
             }
+            $identities->close();
             vh_check(count($records) === $actual['total_pasien'], 'Total pasien unik berdasarkan RM');
         }
     }

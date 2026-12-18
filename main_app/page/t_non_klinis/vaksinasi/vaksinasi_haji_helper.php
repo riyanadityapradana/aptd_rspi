@@ -14,6 +14,13 @@ function aptd_vh_is_date($value)
     return $date !== false && $date->format('Y-m-d') === $value;
 }
 
+function aptd_vh_birth_date($value)
+{
+    $value = trim((string) $value);
+    return aptd_vh_is_date($value)
+        ? DateTimeImmutable::createFromFormat('!Y-m-d', $value)->format('d-m-Y') : '-';
+}
+
 function aptd_vh_filters(array $source = null)
 {
     $source = $source === null ? $_GET : $source;
@@ -62,7 +69,7 @@ function aptd_vh_fetch_report(mysqli $connection, array $filters)
     // tgl_registrasi bertipe DATE: kedua batas tanggal termasuk dalam laporan.
     $sql = <<<'SQL'
 SELECT rp.no_rawat, rp.tgl_registrasi, rp.jam_reg, rp.no_rkm_medis,
-       p.nm_pasien, rp.kd_poli, pl.nm_poli, rp.kd_pj,
+       p.nm_pasien, p.no_ktp AS nik, p.tgl_lahir, rp.kd_poli, pl.nm_poli, rp.kd_pj,
        pj.png_jawab AS jenis_bayar, rp.status_bayar
 FROM reg_periksa rp
 INNER JOIN pasien p ON rp.no_rkm_medis = p.no_rkm_medis
@@ -113,4 +120,47 @@ function aptd_vh_hospital(mysqli $connection)
         throw new RuntimeException('Identitas rumah sakit pada tabel setting belum tersedia.');
     }
     return $hospital;
+}
+
+function aptd_vh_can_edit_nik()
+{
+    $user = aptd_access_current_user();
+    return $user !== null && $user['valid'] && $user['level'] === 'admin'
+        && aptd_can_access('admin', 'data_vaksinasi_haji');
+}
+
+function aptd_vh_update_nik(mysqli $connection, $medicalRecord, $visit, $oldNik, $newNik)
+{
+    if (!is_string($medicalRecord) || $medicalRecord === '' || strlen($medicalRecord) > 15
+        || !is_string($visit) || $visit === '' || strlen($visit) > 30
+        || !is_string($oldNik) || strlen($oldNik) > 20
+        || !is_string($newNik) || !preg_match('/^[0-9]{16}$/D', $newNik)) {
+        throw new InvalidArgumentException('NIK wajib berisi tepat 16 angka. Data pasien dan kunjungan harus valid.');
+    }
+    $connection->begin_transaction();
+    try {
+        $statement = $connection->prepare("SELECT p.no_ktp FROM pasien p WHERE p.no_rkm_medis = ?
+            AND EXISTS (SELECT 1 FROM reg_periksa rp WHERE rp.no_rkm_medis = p.no_rkm_medis
+                AND rp.no_rawat = ? AND rp.kd_poli = 'U0053' AND rp.status_bayar = 'Sudah Bayar'
+                AND rp.kd_pj IN ('A09', 'A96')) FOR UPDATE");
+        $statement->bind_param('ss', $medicalRecord, $visit);
+        $statement->execute();
+        $patient = $statement->get_result()->fetch_assoc();
+        $statement->close();
+        if (!$patient) {
+            throw new RuntimeException('Pasien atau kunjungan vaksinasi tidak ditemukan.', 404);
+        }
+        if ((string) $patient['no_ktp'] !== $oldNik) {
+            throw new RuntimeException('NIK sudah diubah dari tempat lain. Muat ulang halaman sebelum mengedit kembali.', 409);
+        }
+        $statement = $connection->prepare('UPDATE pasien SET no_ktp = ? WHERE no_rkm_medis = ?');
+        $statement->bind_param('ss', $newNik, $medicalRecord);
+        $statement->execute();
+        $statement->close();
+        $connection->commit();
+    } catch (Throwable $exception) {
+        $connection->rollback();
+        throw $exception;
+    }
+    return $newNik;
 }

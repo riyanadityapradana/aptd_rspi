@@ -1,10 +1,12 @@
 <?php
 require_once __DIR__ . '/menu.php';
+require_once __DIR__ . '/user_status.php';
 require_once __DIR__ . '/user_access.php';
 function aptd_get_routes()
 {
     return [
         'beranda' => 'page/beranda.php',
+        'cuti_dashboard' => 'page/t_cuti/dashboard.php',
         'diare_data' => 'page/t_diare/diare_data.php',
         'export_diare' => 'page/t_diare/export_diare.php',
         'adime_gizi' => 'page/t_gizi/adime_gizi.php',

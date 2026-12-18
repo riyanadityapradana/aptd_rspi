@@ -8,11 +8,18 @@ if (!isset($_SESSION['login_aptd_rspi']) || $_SESSION['login_aptd_rspi'] !== tru
     exit;
 }
 
-aptd_access_current_user();
+$currentUser = aptd_access_current_user();
+if (empty($currentUser['valid'])) {
+    header('Location: ../login/logout.php');
+    exit;
+}
 $page = $_GET['page'] ?? '';
 $page = $page === '' ? aptd_entry_page() : (is_string($page) ? $page : '_invalid');
 $namaLogin = isset($_SESSION['nama_lengkap']) ? $_SESSION['nama_lengkap'] : 'Pengguna';
 $levelLogin = isset($_SESSION['level']) ? $_SESSION['level'] : '-';
+
+// Process cuti forms before output so redirects and HTTP errors remain valid.
+if ($page === 'cuti_dashboard') { require __DIR__ . '/page/t_cuti/request.php'; }
 
 if (strpos($page, 'export_') === 0) {
     $routes = aptd_get_routes();
@@ -43,6 +50,7 @@ foreach ($menuSections as $section) {
     }
 }
 $routeStatus = !isset(aptd_get_routes()[$page]) ? 404 : (aptd_can_access($levelLogin, $page) ? 200 : 403);
+if ($page === 'cuti_dashboard' && isset($cutiStatus)) { $routeStatus = $cutiStatus; }
 http_response_code($routeStatus);
 ?>
 <!DOCTYPE html>
@@ -59,7 +67,7 @@ http_response_code($routeStatus);
         <link href="../assets/assets-admin/css/bootstrap.min.css" rel="stylesheet">
         <link href="../assets/assets-admin/css/dataTables.bootstrap4.min.css" rel="stylesheet">
         <link href="../assets/assets-admin/css/style.css" rel="stylesheet">
-        <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
+        <link href="<?= $page === 'cuti_dashboard' ? '../assets/assets-admin/vendor/select2/select2.min.css' : 'https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css' ?>" rel="stylesheet">
         <link href="../assets/assets-admin/css/bootstrap-datepicker.css" rel="stylesheet">
         <link href="../assets/assets-admin/css/glyphicon.css" rel="stylesheet" type="text/css">
         <link href="https://unpkg.com/gijgo@1.9.13/css/gijgo.min.css" rel="stylesheet" type="text/css">
@@ -93,7 +101,7 @@ http_response_code($routeStatus);
         <script src="../assets/assets-admin/js/jquery-3.4.1.js"></script>
         <script src="../assets/assets-admin/js/popper.min.js"></script>
         <script src="../assets/assets-admin/js/bootstrap.min.js"></script>
-        <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+        <script src="<?= $page === 'cuti_dashboard' ? '../assets/assets-admin/vendor/select2/select2.min.js' : 'https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js' ?>"></script>
         <script src="../assets/assets-admin/js/jquery.dataTables.min.js"></script>
         <script src="../assets/assets-admin/js/dataTables.bootstrap4.min.js"></script>
         <script src="../assets/assets-admin/js/bootstrap-datepicker.min.js"></script>

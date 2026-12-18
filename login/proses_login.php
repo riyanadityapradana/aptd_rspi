@@ -48,10 +48,11 @@ require_once __DIR__ . '/../config/koneksi.php';
 require_once __DIR__ . '/../config/akses.php';
 
 $passwordMd5 = md5($password);
+$activeCondition = aptd_user_has_active_status($mysqli) ? ' AND is_aktif = 1' : '';
 
 $sql = "SELECT id_users, nama_lengkap, username, jabatan, level, akses_menu
         FROM tb_users
-        WHERE username = ? AND password = ?
+        WHERE username = ? AND password = ?$activeCondition
         LIMIT 1";
 
 $stmt = $mysqli->prepare($sql);
