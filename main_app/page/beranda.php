@@ -25,7 +25,7 @@ $moduleSections = $menuSections ?? aptd_visible_menu_sections($_SESSION['level']
             </h2>
             <div class="aptd-module-list">
                 <?php foreach ($section['items'] as $item): ?>
-                    <a class="aptd-module" href="main_app.php?page=<?= rawurlencode($item['page']) ?>" data-module-item="<?= aptd_shell_html($section['label'] . ' ' . $item['label']) ?>">
+                    <a class="aptd-module" href="<?= aptd_shell_html($item['url'] ?? ('main_app.php?page=' . rawurlencode($item['page']))) ?>" data-module-item="<?= aptd_shell_html($section['label'] . ' ' . $item['label']) ?>">
                         <span class="aptd-module-label"><?= aptd_shell_html($item['label']) ?></span>
                         <span class="aptd-module-arrow glyphicon glyphicon-chevron-right" aria-hidden="true"></span>
                     </a>

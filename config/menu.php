@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/sarpras_navigation.php';
 function aptd_get_menu_definitions()
 {
 $menuKunjunganRalan = [
@@ -134,6 +135,7 @@ $menuInput = [
         'menuSirs' => $menuSirs,
         'menuAdmin' => $menuAdmin,
         'menuInput' => $menuInput,
+        'menuSarpras' => [[['page' => 'sarpras', 'label' => 'Penunjang Sarana & Prasarana']]],
     ];
 }
 
@@ -146,6 +148,7 @@ function aptd_menu_sections()
         'menuDataKlinis' => ['Data Klinis', 'heart'],
         'menuDataNonKlinis' => ['Data Non Klinis', 'folder-open'],
         'menuInput' => ['Input Data', 'pencil'],
+        'menuSarpras' => ['Penunjang Sarana & Prasarana', 'wrench'],
         'menuSirs' => ['SIRS 6.3', 'stats'],
         'menuAdmin' => ['Administrasi', 'cog'],
     ];
@@ -162,6 +165,11 @@ function aptd_visible_menu_sections($level)
     $definitions = aptd_get_menu_definitions();
     foreach (aptd_menu_sections() as $key => [$label, $icon]) {
         $items = [];
+        if ($key === 'menuSarpras') {
+            $items = aptd_sarpras_navigation_items($level);
+            if ($items) { $sections[$key] = ['label' => $label, 'icon' => $icon, 'items' => $items]; }
+            continue;
+        }
         foreach ($definitions[$key] as $group) {
             foreach ($group as $item) {
                 if (($item['visible'] ?? true) && aptd_can_access($level, $item['page'])) {

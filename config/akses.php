@@ -6,6 +6,7 @@ function aptd_get_routes()
 {
     return [
         'beranda' => 'page/beranda.php',
+        'sarpras' => 'page/t_sarpras/content.php',
         'cuti_dashboard' => 'page/t_cuti/dashboard.php',
         'diare_data' => 'page/t_diare/diare_data.php',
         'export_diare' => 'page/t_diare/export_diare.php',

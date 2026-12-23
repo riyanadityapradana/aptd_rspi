@@ -17,12 +17,13 @@
             </a>
         <?php endif; ?>
         <?php foreach ($menuSections as $section): ?>
-            <details class="aptd-nav-group" data-module-group<?= isset($section['items'][$page]) ? ' open' : '' ?>>
+            <?php $sectionCurrent = false; foreach ($section['items'] as $item) { if (aptd_menu_item_is_current($item, $page, $sarprasView ?? null)) { $sectionCurrent = true; break; } } ?>
+            <details class="aptd-nav-group" data-module-group<?= $sectionCurrent ? ' open' : '' ?>>
                 <summary><span class="glyphicon glyphicon-<?= aptd_shell_html($section['icon']) ?>" aria-hidden="true"></span><?= aptd_shell_html($section['label']) ?></summary>
                 <ul>
                     <?php foreach ($section['items'] as $item): ?>
                         <li data-module-item="<?= aptd_shell_html($section['label'] . ' ' . $item['label']) ?>">
-                            <a href="main_app.php?page=<?= rawurlencode($item['page']) ?>"<?= $page === $item['page'] ? ' aria-current="page"' : '' ?>><?= aptd_shell_html($item['label']) ?></a>
+                            <a href="<?= aptd_shell_html($item['url'] ?? ('main_app.php?page=' . rawurlencode($item['page']))) ?>"<?= aptd_menu_item_is_current($item, $page, $sarprasView ?? null) ? ' aria-current="page"' : '' ?>><?= aptd_shell_html($item['label']) ?></a>
                         </li>
                     <?php endforeach; ?>
                 </ul>

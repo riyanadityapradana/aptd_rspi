@@ -1,5 +1,7 @@
 # APTD RSPI - Panduan Pengembangan
 
+Modul **Penunjang Sarana & Prasarana** dan alat migrasi SIPENSA tersedia di [docs/migrasi-sipensa-aptd.md](docs/migrasi-sipensa-aptd.md).
+
 Panduan modul **Input Data → Dashboard Pengajuan Cuti**, konfigurasi dua database, migrasi, dan aturan verifikasi tersedia di [docs/dashboard-pengajuan-cuti.md](docs/dashboard-pengajuan-cuti.md).
 
 ## Gambaran singkat alur aplikasi

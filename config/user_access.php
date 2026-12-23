@@ -181,7 +181,8 @@ function aptd_entry_page()
     $level = $_SESSION['level'] ?? '';
     if (aptd_can_access($level, 'beranda')) { return 'beranda'; }
     foreach (aptd_visible_menu_sections($level) as $section) {
-        return array_key_first($section['items']);
+        $first = reset($section['items']);
+        return $first['page'];
     }
     return 'beranda';
 }

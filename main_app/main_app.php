@@ -1,7 +1,7 @@
 <?php
-session_start();
-require_once('../config/koneksi.php');
-require_once('../config/akses.php');
+if (session_status() !== PHP_SESSION_ACTIVE) { session_start(); }
+if (!isset($mysqli)) { require_once __DIR__ . '/../config/koneksi.php'; }
+require_once __DIR__ . '/../config/akses.php';
 
 if (!isset($_SESSION['login_aptd_rspi']) || $_SESSION['login_aptd_rspi'] !== true) {
     header('Location: ../login/login.php');
@@ -17,6 +17,8 @@ $page = $_GET['page'] ?? '';
 $page = $page === '' ? aptd_entry_page() : (is_string($page) ? $page : '_invalid');
 $namaLogin = isset($_SESSION['nama_lengkap']) ? $_SESSION['nama_lengkap'] : 'Pengguna';
 $levelLogin = isset($_SESSION['level']) ? $_SESSION['level'] : '-';
+
+if ($page === 'sarpras') { require __DIR__.'/page/t_sarpras/request.php'; }
 
 // Process cuti forms before output so redirects and HTTP errors remain valid.
 if ($page === 'cuti_dashboard') { require __DIR__ . '/page/t_cuti/request.php'; }
@@ -44,13 +46,16 @@ $menuSections = aptd_visible_menu_sections($levelLogin);
 $canOpenHome = aptd_can_access($levelLogin, 'beranda');
 $topbarTitle = $page === 'beranda' ? 'Beranda' : 'APTD RSPI';
 foreach ($menuSections as $section) {
-    if (isset($section['items'][$page])) {
-        $topbarTitle = $section['items'][$page]['label'];
-        break;
+    foreach ($section['items'] as $item) {
+        if (aptd_menu_item_is_current($item, $page, $sarprasView ?? null)) {
+            $topbarTitle = ($page === 'sarpras' ? 'Penunjang Sarana & Prasarana / ' : '') . $item['label'];
+            break 2;
+        }
     }
 }
 $routeStatus = !isset(aptd_get_routes()[$page]) ? 404 : (aptd_can_access($levelLogin, $page) ? 200 : 403);
 if ($page === 'cuti_dashboard' && isset($cutiStatus)) { $routeStatus = $cutiStatus; }
+if ($page === 'sarpras' && isset($sarprasStatus)) { $routeStatus = $sarprasStatus; }
 http_response_code($routeStatus);
 ?>
 <!DOCTYPE html>
@@ -67,13 +72,17 @@ http_response_code($routeStatus);
         <link href="../assets/assets-admin/css/bootstrap.min.css" rel="stylesheet">
         <link href="../assets/assets-admin/css/dataTables.bootstrap4.min.css" rel="stylesheet">
         <link href="../assets/assets-admin/css/style.css" rel="stylesheet">
-        <link href="<?= $page === 'cuti_dashboard' ? '../assets/assets-admin/vendor/select2/select2.min.css' : 'https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css' ?>" rel="stylesheet">
+        <link href="<?= in_array($page, ['cuti_dashboard', 'sarpras'], true) ? '../assets/assets-admin/vendor/select2/select2.min.css' : 'https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css' ?>" rel="stylesheet">
         <link href="../assets/assets-admin/css/bootstrap-datepicker.css" rel="stylesheet">
         <link href="../assets/assets-admin/css/glyphicon.css" rel="stylesheet" type="text/css">
-        <link href="https://unpkg.com/gijgo@1.9.13/css/gijgo.min.css" rel="stylesheet" type="text/css">
+        <?php if ($page !== 'sarpras'): ?><link href="https://unpkg.com/gijgo@1.9.13/css/gijgo.min.css" rel="stylesheet" type="text/css"><?php endif; ?>
 
         <link href="../assets/assets-admin/css/aptd-shell.css?v=<?= filemtime(__DIR__ . '/../assets/assets-admin/css/aptd-shell.css') ?>" rel="stylesheet">
         <link href="../assets/assets-admin/css/aptd-tables.css?v=<?= filemtime(__DIR__ . '/../assets/assets-admin/css/aptd-tables.css') ?>" rel="stylesheet">
+        <?php if ($page === 'sarpras'): ?>
+        <link href="../assets/sarpras/aptd.css?v=<?= filemtime(__DIR__ . '/../assets/sarpras/aptd.css') ?>" rel="stylesheet">
+        <script src="../assets/sarpras/app.js?v=<?= filemtime(__DIR__ . '/../assets/sarpras/app.js') ?>" defer></script>
+        <?php endif; ?>
     </head>
     <body>
         <a class="aptd-skip" href="#pages">Lewati ke konten</a>
@@ -101,11 +110,11 @@ http_response_code($routeStatus);
         <script src="../assets/assets-admin/js/jquery-3.4.1.js"></script>
         <script src="../assets/assets-admin/js/popper.min.js"></script>
         <script src="../assets/assets-admin/js/bootstrap.min.js"></script>
-        <script src="<?= $page === 'cuti_dashboard' ? '../assets/assets-admin/vendor/select2/select2.min.js' : 'https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js' ?>"></script>
+        <script src="<?= in_array($page, ['cuti_dashboard', 'sarpras'], true) ? '../assets/assets-admin/vendor/select2/select2.min.js' : 'https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js' ?>"></script>
         <script src="../assets/assets-admin/js/jquery.dataTables.min.js"></script>
         <script src="../assets/assets-admin/js/dataTables.bootstrap4.min.js"></script>
         <script src="../assets/assets-admin/js/bootstrap-datepicker.min.js"></script>
-        <script>
+        <script<?= isset($sarprasNonce) ? ' nonce="' . aptd_shell_html($sarprasNonce) . '"' : '' ?>>
             if (window.jQuery && $.fn.dataTable) {
                 $.fn.dataTable.defaults.dom = '<"aptd-dt-controls"lf>r<"aptd-dt-viewport"t><"aptd-dt-footer"ip>';
                 $(document).on('init.dt', function(event, settings) {

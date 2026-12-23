@@ -14,5 +14,5 @@ if (!aptd_can_access($levelLogin, $page)) {
     return;
 }
 
-require_once($routes[$page]);
+require_once __DIR__ . '/' . $routes[$page];
 ?>
